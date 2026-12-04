@@ -15,7 +15,7 @@
 | 打开网页就玩 | [直接进入剧场](https://4433shijue.github.io/unfinished-theater/) |
 | 安卓安装 | [前往 Releases 下载 `.apk`](https://github.com/4433shijue/unfinished-theater/releases/latest) |
 | 下载源码自己运行 | 看下方的本地启动 |
-| 自己修改、打包或部署 | 看下方构建说明和 [发布指南](docs/PUBLISHING.md) |
+| 自己修改、打包或部署 | 先查[代码地图](docs/CODE_MAP.md)，再看下方构建说明和[发布指南](docs/PUBLISHING.md) |
 
 **开始 AI 对话前，需要填写自己的 API 地址、API Key 和模型名称。** 支持兼容 OpenAI Chat Completions 的接口，项目不附送共享 Key。模型服务可能收费，账单由你选择的服务商决定，剧场里的「啥币」不能拿去抵扣。
 
