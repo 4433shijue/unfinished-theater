@@ -1567,6 +1567,22 @@ class AppTheme {
     final vinyl = palette == AppThemeVariant.vinylMemories.palette;
     final basic = isBasicPaletteMode;
     final basicRadius = radius > 8 ? 8.0 : radius;
+    if (basic) {
+      final paper = Color.alphaBlend(
+          Colors.white.withValues(alpha: highlighted ? .24 : .12),
+          palette.panelStart);
+      return BoxDecoration(
+        gradient: LinearGradient(colors: [paper, paper]),
+        borderRadius: BorderRadius.circular(basicRadius),
+        border: Border.all(color: palette.line.withValues(alpha: .18)),
+        boxShadow: [
+          BoxShadow(
+              color: activePrimary.withValues(alpha: .045),
+              blurRadius: 12,
+              offset: const Offset(0, 3))
+        ],
+      );
+    }
     final premiumRound = rainRadio || pasture;
     return BoxDecoration(
       gradient: LinearGradient(

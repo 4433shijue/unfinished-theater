@@ -1,4 +1,5 @@
 import '../services/story_markdown_document.dart';
+import '../screens/edition/library.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -265,13 +266,20 @@ class StoryComposerState extends State<StoryComposer>
                       child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.edit_note),
               onSelected: (value) {
-                if (value == 'express') {
+                if (value == 'read') {
+                  unawaited(showReadingSettings(context));
+                } else if (value == 'collect') {
+                  unawaited(openCollection(context));
+                } else if (value == 'express') {
                   unawaited(_express());
                 } else {
                   unawaited(_note());
                 }
               },
               itemBuilder: (_) => [
+                    if (widget.npcId == null)
+                      const PopupMenuItem(value: 'read', child: Text('阅读与装帧')),
+                    const PopupMenuItem(value: 'collect', child: Text('人物与收藏')),
                     PopupMenuItem(
                         value: 'express',
                         enabled: !_helping &&

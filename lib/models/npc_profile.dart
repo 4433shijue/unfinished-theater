@@ -776,6 +776,7 @@ class NpcImpressionEntry {
 
 class NpcChatMessage {
   const NpcChatMessage({
+    this.attachment = '',
     required this.id,
     required this.npcId,
     required this.role,
@@ -789,6 +790,7 @@ class NpcChatMessage {
 
   factory NpcChatMessage.fromJson(Map<String, dynamic> json) {
     return NpcChatMessage(
+      attachment: json['attachment']?.toString() ?? '',
       quote: json['quote'] is Map
           ? StoryQuote.fromJson(Map<String, dynamic>.from(json['quote'] as Map))
           : null,
@@ -816,6 +818,7 @@ class NpcChatMessage {
   final String batchId;
   final String innerVoice;
   final DateTime? innerVoiceGeneratedAt;
+  final String attachment;
 
   NpcChatMessage copyWith({
     StoryQuote? quote,
@@ -829,6 +832,7 @@ class NpcChatMessage {
     DateTime? innerVoiceGeneratedAt,
   }) {
     return NpcChatMessage(
+      attachment: attachment,
       quote: quote ?? this.quote,
       id: id ?? this.id,
       npcId: npcId ?? this.npcId,
@@ -853,6 +857,7 @@ class NpcChatMessage {
       'batchId': batchId,
       'innerVoice': innerVoice,
       'innerVoiceGeneratedAt': innerVoiceGeneratedAt?.toIso8601String(),
+      if (attachment.isNotEmpty) 'attachment': attachment,
     };
   }
 }

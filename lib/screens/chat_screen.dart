@@ -7,6 +7,7 @@ import '../models/story_continuity.dart';
 import '../widgets/story_anchored_list.dart';
 import '../widgets/story_workbench.dart';
 import 'dart:async';
+import 'edition/library.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui';
@@ -61,6 +62,9 @@ part 'chat/game_hub_inventory_dialogs.dart';
 part 'chat/chat_dialogs_and_effects.dart';
 part 'chat/chat_layout_widgets.dart';
 part 'chat/story_insights_dialog.dart';
+
+Future<void> openEditionMailbox(BuildContext context) =>
+    showDialog<void>(context: context, builder: (_) => const _MailboxDialog());
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
@@ -507,6 +511,18 @@ class _ChatScreenState extends State<ChatScreen> {
                                           !controller
                                               .isMessageStreaming(message.id);
                                       return ChatMessageBubble(
+                                        reading:
+                                            character.largeGroupChatModeEnabled
+                                                ? null
+                                                : controller.edition.reading,
+                                        chapter: controller
+                                            .currentContinuity.chapters
+                                            .where((ch) =>
+                                                ch['startMessageId'] ==
+                                                message.id)
+                                            .firstOrNull,
+                                        editionTheme:
+                                            controller.settings.themeId,
                                         message: message,
                                         assistantName: character.name,
                                         isStreaming: controller
@@ -1457,76 +1473,83 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           backgroundColor: Colors.transparent,
           child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: maxWidth,
-              maxHeight: maxHeight,
-            ),
-            child: Container(
-              decoration: AppTheme.glassPanel(highlighted: true, radius: 30),
-              padding: EdgeInsets.all(compact ? 14 : 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
+              constraints: BoxConstraints(
+                maxWidth: maxWidth,
+                maxHeight: maxHeight,
+              ),
+              child: EditionPanel(
+                child: Padding(
+                  padding: EdgeInsets.all(compact ? 14 : 18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          '游戏面板',
-                          style: Theme.of(dialogContext)
-                              .textTheme
-                              .titleLarge
-                              ?.copyWith(
-                                color: AppTheme.contrastText,
-                                fontWeight: FontWeight.w900,
-                              ),
-                        ),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              '游戏面板',
+                              style: Theme.of(dialogContext)
+                                  .textTheme
+                                  .titleLarge
+                                  ?.copyWith(
+                                    color: AppTheme.contrastText,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                            ),
+                          ),
+                          IconButton(
+                              tooltip: '阅读与装帧',
+                              onPressed: () =>
+                                  showReadingSettings(dialogContext),
+                              icon: const Icon(Icons.palette_outlined)),
+                          IconButton(
+                            tooltip: AppTheme.glitchText('关闭'),
+                            onPressed: () => Navigator.of(dialogContext).pop(),
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                        ],
                       ),
-                      IconButton(
-                        tooltip: AppTheme.glitchText('关闭'),
-                        onPressed: () => Navigator.of(dialogContext).pop(),
-                        icon: const Icon(Icons.close_rounded),
+                      if (character?.mapModeEnabled == true ||
+                          character?.largeGroupChatModeEnabled ==
+                              true) ...<Widget>[
+                        const SizedBox(height: 2),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: <Widget>[
+                            if (character?.mapModeEnabled == true)
+                              OutlinedButton.icon(
+                                onPressed: () {
+                                  Navigator.of(dialogContext).pop();
+                                  _openMapMode();
+                                },
+                                icon: const Icon(Icons.map_outlined),
+                                label: Text(AppTheme.glitchText('打开地图主线')),
+                              ),
+                            if (character?.largeGroupChatModeEnabled == true)
+                              Chip(
+                                avatar:
+                                    const Icon(Icons.forum_outlined, size: 18),
+                                label: Text(AppTheme.glitchText('大型群聊模式')),
+                              ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          child: _GameStatePanel(
+                            state: state,
+                            compact: compact,
+                            ultraCompact: false,
+                            expanded: true,
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                  if (character?.mapModeEnabled == true ||
-                      character?.largeGroupChatModeEnabled == true) ...<Widget>[
-                    const SizedBox(height: 2),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: <Widget>[
-                        if (character?.mapModeEnabled == true)
-                          OutlinedButton.icon(
-                            onPressed: () {
-                              Navigator.of(dialogContext).pop();
-                              _openMapMode();
-                            },
-                            icon: const Icon(Icons.map_outlined),
-                            label: Text(AppTheme.glitchText('打开地图主线')),
-                          ),
-                        if (character?.largeGroupChatModeEnabled == true)
-                          Chip(
-                            avatar: const Icon(Icons.forum_outlined, size: 18),
-                            label: Text(AppTheme.glitchText('大型群聊模式')),
-                          ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      child: _GameStatePanel(
-                        state: state,
-                        compact: compact,
-                        ultraCompact: false,
-                        expanded: true,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+                ),
+              )),
         );
       },
     );

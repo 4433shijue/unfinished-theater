@@ -36,6 +36,16 @@ class LocalDataCorruptionException implements Exception {
 }
 
 class LocalStore {
+  Future<Map<String, dynamic>> loadEdition() async => _loadJsonValue(
+      prefs: await SharedPreferences.getInstance(),
+      storageKey: 'edition_library',
+      fallback: () => <String, dynamic>{},
+      parse: (v) => v as Map<String, dynamic>);
+  Future<void> saveEdition(Map<String, dynamic> data) =>
+      _inWorkspaceOrder(() async => _setStringChecked(
+          await SharedPreferences.getInstance(),
+          'edition_library',
+          jsonEncode(data)));
   // Archive replacement, reading positions and editors share the same keys.
   // A failed operation must reach its caller without blocking later writes.
   Future<void> _workspaceTail = Future.value();
@@ -336,6 +346,7 @@ class LocalStore {
   }
 
   Future<void> commitArchiveState({
+    Map<String, dynamic>? edition,
     required AppSettings settings,
     required List<SettingsPreset> settingsPresets,
     required List<CharacterProfile> characters,
@@ -358,6 +369,7 @@ class LocalStore {
     Map<String, StoryContinuityState> continuity = const {},
   }) async {
     final writes = <String, String?>{};
+    if (edition != null) writes['edition_library'] = jsonEncode(edition);
     for (final characterId in deleteCharacterIds) {
       final clean = characterId.trim();
       if (clean.isEmpty) continue;
@@ -424,6 +436,7 @@ class LocalStore {
     }
     await _commitStorageBatch(
       journalName: 'archive_import',
+      rollbackOnFailure: true,
       writes: writes,
     );
   }
@@ -1339,6 +1352,10 @@ class LocalStore {
     await _setStringChecked(prefs, journalKey, jsonEncode(payload));
     try {
       await _applyStorageBatch(prefs, payload);
+      final removed = await prefs.remove(journalKey);
+      if (!removed && prefs.containsKey(journalKey)) {
+        throw StateError('无法清除批量提交日志：$journalKey');
+      }
     } catch (_) {
       if (rollbackOnFailure) {
         // If even rollback cannot finish, the next launch recovers the original.
@@ -1347,10 +1364,6 @@ class LocalStore {
         await prefs.remove(journalKey);
       }
       rethrow;
-    }
-    final removed = await prefs.remove(journalKey);
-    if (!removed && prefs.containsKey(journalKey)) {
-      throw StateError('无法清除批量提交日志：$journalKey');
     }
   }
 

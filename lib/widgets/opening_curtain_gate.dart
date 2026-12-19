@@ -101,12 +101,13 @@ class _OpeningCurtainGateState extends State<OpeningCurtainGate>
       _opening = true;
     });
     unawaited(widget.onOpened());
+    final quiet = MediaQuery.disableAnimationsOf(context);
     await _openController.animateTo(
       1,
-      duration: const Duration(milliseconds: 620),
+      duration: quiet ? Duration.zero : const Duration(milliseconds: 620),
       curve: Curves.easeOutCubic,
     );
-    await Future<void>.delayed(const Duration(milliseconds: 520));
+    if (!quiet) await Future<void>.delayed(const Duration(milliseconds: 520));
     if (!mounted) {
       return;
     }
@@ -264,6 +265,13 @@ class _CurtainGateLayer extends StatelessWidget {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
+                          if (MediaQuery.sizeOf(context).height > 600) ...[
+                            ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: Image.asset('assets/edition/logo.png',
+                                    width: 62, height: 62)),
+                            const SizedBox(height: 14),
+                          ],
                           Text(
                             AppTheme.glitchText('未完剧场'),
                             textAlign: TextAlign.center,

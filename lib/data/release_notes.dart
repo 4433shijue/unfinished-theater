@@ -29,6 +29,26 @@ class ReleaseNotes {
 }
 
 const ReleaseNotes currentReleaseNotes = ReleaseNotes(
+    id: 'v4.0.0',
+    version: 'V4.0.0',
+    title: '私人剧场',
+    subtitle: '翻开一本书，回到未完的故事。',
+    items: [
+      ReleaseNoteItem(
+          icon: Icons.auto_stories,
+          title: '故事书架',
+          description: '世界、分支、收藏与最近阅读都有了新的封面。'),
+      ReleaseNoteItem(
+          icon: Icons.style,
+          title: '收藏你的结局',
+          description: '为一个回合留下票根，仍然可以接着写下去。'),
+      ReleaseNoteItem(
+          icon: Icons.photo_library,
+          title: '照片和语音',
+          description: '私聊媒体留在本机，只发送文字说明。换设备请导出含媒体的备份。'),
+    ]);
+
+const ReleaseNotes literaryReleaseNotes = ReleaseNotes(
   id: 'v3.0.0',
   version: 'V3.0.0',
   title: 'V3.0.0 下一步，由你决定',

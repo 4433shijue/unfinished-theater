@@ -13,10 +13,12 @@ class StoryMarkdown extends StatelessWidget {
   const StoryMarkdown(
       {super.key,
       required this.data,
+      this.spacing = 12,
       this.style,
       this.backgrounds,
       this.isStreaming = false});
   final String data;
+  final double spacing;
   final TextStyle? style;
   final List<Color>? backgrounds;
   final bool isStreaming;
@@ -80,7 +82,7 @@ class StoryMarkdown extends StatelessWidget {
       horizontalRuleDecoration: BoxDecoration(
           border: Border(
               top: BorderSide(color: palette.dialogue.withValues(alpha: .25)))),
-      blockSpacing: 12,
+      blockSpacing: spacing,
     );
     return _StoryFlow(
         data: data, palette: palette, sheet: sheet, streaming: isStreaming);
@@ -149,7 +151,9 @@ class _StoryFlowState extends State<_StoryFlow> {
               },
               styleSheet: widget.sheet);
       if (sealed) _sealed[i] = (s, child);
-      if (children.isNotEmpty) children.add(const SizedBox(height: 12));
+      if (children.isNotEmpty) {
+        children.add(SizedBox(height: widget.sheet.blockSpacing));
+      }
       children.add(child);
     }
     _sealed.removeWhere((k, v) => k >= pieces.length - 1);
@@ -302,7 +306,9 @@ class _CachedStoryBodyState extends State<_CachedStoryBody>
     }
 
     for (final n in nodes) {
-      if (children.isNotEmpty) children.add(const SizedBox(height: 12));
+      if (children.isNotEmpty) {
+        children.add(SizedBox(height: sheet.blockSpacing));
+      }
       children.add(render(n));
     }
     return Column(

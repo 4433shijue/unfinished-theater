@@ -732,6 +732,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
               label: Text(AppTheme.glitchText('导出全部数据')),
             ),
             OutlinedButton.icon(
+                onPressed: () async {
+                  try {
+                    final data = await controller.exportMediaArchive();
+                    final ok = await downloadTextFile(
+                        filename: 'theater-v4-media.json',
+                        content: data,
+                        mimeType: 'application/json;charset=utf-8');
+                    if (mounted) _showMessage(ok ? '已导出含本地媒体的存档。' : '未导出存档。');
+                  } catch (e) {
+                    if (mounted) _showMessage('备份失败：$e');
+                  }
+                },
+                icon: const Icon(Icons.perm_media_outlined),
+                label: const Text('备份含图片与语音（不含密钥）')),
+            OutlinedButton.icon(
               onPressed: () => _exportAllData(includeApiSecrets: true),
               icon: const Icon(Icons.vpn_key_outlined),
               label: Text(AppTheme.glitchText('导出完整数据')),

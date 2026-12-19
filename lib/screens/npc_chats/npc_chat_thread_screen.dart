@@ -287,196 +287,220 @@ class _NpcChatThreadScreenState extends State<NpcChatThreadScreen> {
     }
 
     final messages = controller.npcMessagesFor(widget.npcId);
+    final art = controller.edition.world(worldId ?? '').person(widget.npcId);
+    final wallpaper = art.background;
+    final frameId =
+        art.frame == 'plain' || controller.gamification.ownsFrame(art.frame)
+            ? art.frame
+            : controller.currentBubbleFrameId;
+    bool grouped(int a, int b) =>
+        a >= 0 &&
+        b < messages.length &&
+        messages[a].role == messages[b].role &&
+        messages[b].timestamp.difference(messages[a].timestamp).abs() <
+            const Duration(minutes: 5);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: Container(
         decoration: BoxDecoration(gradient: AppTheme.shellBackgroundGradient),
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
-            child: Column(
-              children: <Widget>[
-                _NpcChatTopBar(
-                  title: npc.name,
-                  subtitle: _selecting
-                      ? AppTheme.glitchText(
-                          '已选择 ${_selectedMessageIds.length} 条')
-                      : AppTheme.glitchText('只沉淀印象，不推进主线'),
-                  onBack: () => Navigator.of(context).maybePop(),
-                  actions: _selecting
-                      ? <Widget>[
-                          _NpcTopIconButton(
-                            tooltip: '删除选中',
-                            onPressed: _selectedMessageIds.isNotEmpty
-                                ? _deleteSelected
-                                : null,
-                            icon: Icons.delete_outline_rounded,
-                          ),
-                          TextButton(
-                            onPressed: _exitSelecting,
-                            child: Text(AppTheme.glitchText('取消')),
-                          ),
-                        ]
-                      : <Widget>[
-                          _NpcTopIconButton(
-                            tooltip: '选择消息',
-                            onPressed: messages.isEmpty
-                                ? null
-                                : () => setState(() => _selecting = true),
-                            icon: Icons.checklist_outlined,
-                          ),
-                          _NpcTopIconButton(
-                            tooltip: '重新回复',
-                            onPressed: _hasNpcReply(messages) &&
-                                    !controller.isNpcReplyingTo(widget.npcId)
-                                ? _regenerateNpcReply
-                                : null,
-                            icon: Icons.replay_rounded,
-                          ),
-                          _NpcTopIconButton(
-                            tooltip: '导出记录',
-                            onPressed: messages.isEmpty
-                                ? null
-                                : () => _exportThread(npc, controller),
-                            icon: Icons.file_download_outlined,
-                          ),
-                          _NpcTopIconButton(
-                              tooltip: '知情范围',
-                              icon: Icons.visibility_outlined,
-                              onPressed: () => showStoryContinuityDialog(
-                                  context,
-                                  npcId: widget.npcId)),
-                          _NpcTopIconButton(
-                            tooltip: '查看印象',
-                            onPressed: () => _showImpressionSheet(npc),
-                            icon: Icons.psychology_alt_outlined,
-                          ),
-                        ],
-                ),
-                const SizedBox(height: 8),
-                _NpcThreadHeader(npc: npc),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: messages.isEmpty
-                      ? EmptyState(
-                          icon: Icons.chat_bubble_outline_rounded,
-                          title: AppTheme.glitchText('还没有私聊记录'),
-                          description: AppTheme.glitchText(
-                              '先像手机聊天一样发送一两条气泡，再点小飞机让 NPC 回复。私聊不会推进主线。'),
-                        )
-                      : StoryAnchoredList(
-                          key: ValueKey(
-                              '${controller.currentCharacter?.id}/${widget.npcId}'),
-                          ids: messages.map((m) => m.id),
-                          savedPosition: storyMap(controller.currentContinuity
-                              .reading['npc/${widget.npcId}']),
-                          onPosition: (id, fraction, leaving) {
-                            unawaited(controller.saveReadingPosition(
-                                'npc/${widget.npcId}', id, fraction,
-                                leaving: leaving, worldId: worldId));
-                          },
-                          controller: _scrollController,
-                          padding: const EdgeInsets.only(bottom: 8),
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 10),
-                          itemBuilder: (context, index) {
-                            final message = messages[index];
-                            final selected =
-                                _selectedMessageIds.contains(message.id);
-                            return _NpcMessageBubble(
-                              message: message,
-                              onQuote: (selection) =>
-                                  _quoteMessage(message, selection),
-                              onRewrite: message.role == NpcMessageRole.npc
-                                  ? (selection) => showStoryRewriteDialog(
-                                      context, message.id,
-                                      npcId: widget.npcId, selection: selection)
+        child: Stack(fit: StackFit.expand, children: [
+          if (wallpaper.isNotEmpty)
+            Opacity(
+                opacity: .22,
+                child: EditionPicture(
+                    id: wallpaper,
+                    fallback: editionArt(controller.settings.themeId, 9))),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+              child: Column(
+                children: <Widget>[
+                  _NpcChatTopBar(
+                    title: npc.name,
+                    subtitle: _selecting
+                        ? AppTheme.glitchText(
+                            '已选择 ${_selectedMessageIds.length} 条')
+                        : AppTheme.glitchText('只沉淀印象，不推进主线'),
+                    onBack: () => Navigator.of(context).maybePop(),
+                    actions: _selecting
+                        ? <Widget>[
+                            _NpcTopIconButton(
+                              tooltip: '删除选中',
+                              onPressed: _selectedMessageIds.isNotEmpty
+                                  ? _deleteSelected
                                   : null,
-                              npcName: npc.name,
-                              frameId: controller.currentBubbleFrameId,
-                              customStyle: BubbleStyleSpec.fromCustom(
-                                controller.gamification.customBubbleStyles,
-                                controller.currentBubbleFrameId,
-                              ),
-                              selected: selected,
-                              selecting: _selecting,
-                              onTap: _selecting
-                                  ? () => _toggleMessage(message.id)
-                                  : null,
-                              onLongPress: _selecting
+                              icon: Icons.delete_outline_rounded,
+                            ),
+                            TextButton(
+                              onPressed: _exitSelecting,
+                              child: Text(AppTheme.glitchText('取消')),
+                            ),
+                          ]
+                        : <Widget>[
+                            _NpcTopIconButton(
+                              tooltip: '选择消息',
+                              onPressed: messages.isEmpty
                                   ? null
-                                  : () => _showMessageMenu(message),
-                            );
-                          },
+                                  : () => setState(() => _selecting = true),
+                              icon: Icons.checklist_outlined,
+                            ),
+                            _NpcTopIconButton(
+                              tooltip: '重新回复',
+                              onPressed: _hasNpcReply(messages) &&
+                                      !controller.isNpcReplyingTo(widget.npcId)
+                                  ? _regenerateNpcReply
+                                  : null,
+                              icon: Icons.replay_rounded,
+                            ),
+                            _NpcTopIconButton(
+                              tooltip: '导出记录',
+                              onPressed: messages.isEmpty
+                                  ? null
+                                  : () => _exportThread(npc, controller),
+                              icon: Icons.file_download_outlined,
+                            ),
+                            _NpcTopIconButton(
+                                tooltip: '知情范围',
+                                icon: Icons.visibility_outlined,
+                                onPressed: () => showStoryContinuityDialog(
+                                    context,
+                                    npcId: widget.npcId)),
+                            _NpcTopIconButton(
+                              tooltip: '查看印象',
+                              onPressed: () => _showImpressionSheet(npc),
+                              icon: Icons.psychology_alt_outlined,
+                            ),
+                          ],
+                  ),
+                  const SizedBox(height: 8),
+                  _NpcThreadHeader(npc: npc),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: messages.isEmpty
+                        ? EmptyState(
+                            icon: Icons.chat_bubble_outline_rounded,
+                            title: AppTheme.glitchText('还没有私聊记录'),
+                            description: AppTheme.glitchText(
+                                '先像手机聊天一样发送一两条气泡，再点小飞机让 NPC 回复。私聊不会推进主线。'),
+                          )
+                        : StoryAnchoredList(
+                            key: ValueKey(
+                                '${controller.currentCharacter?.id}/${widget.npcId}'),
+                            ids: messages.map((m) => m.id),
+                            savedPosition: storyMap(controller.currentContinuity
+                                .reading['npc/${widget.npcId}']),
+                            onPosition: (id, fraction, leaving) {
+                              unawaited(controller.saveReadingPosition(
+                                  'npc/${widget.npcId}', id, fraction,
+                                  leaving: leaving, worldId: worldId));
+                            },
+                            controller: _scrollController,
+                            padding: const EdgeInsets.only(bottom: 8),
+                            separatorBuilder: (_, index) => SizedBox(
+                                height: grouped(index, index + 1) ? 4 : 12),
+                            itemBuilder: (context, index) {
+                              final message = messages[index];
+                              final selected =
+                                  _selectedMessageIds.contains(message.id);
+                              return _NpcMessageBubble(
+                                message: message,
+                                showAuthor: !grouped(index - 1, index),
+                                showTime: !grouped(index, index + 1),
+                                onQuote: (selection) =>
+                                    _quoteMessage(message, selection),
+                                onRewrite: message.role == NpcMessageRole.npc
+                                    ? (selection) => showStoryRewriteDialog(
+                                        context, message.id,
+                                        npcId: widget.npcId,
+                                        selection: selection)
+                                    : null,
+                                npcName: npc.name,
+                                frameId: frameId,
+                                customStyle: BubbleStyleSpec.fromCustom(
+                                  controller.gamification.customBubbleStyles,
+                                  frameId,
+                                ),
+                                selected: selected,
+                                selecting: _selecting,
+                                onTap: _selecting
+                                    ? () => _toggleMessage(message.id)
+                                    : null,
+                                onLongPress: _selecting
+                                    ? null
+                                    : () => _showMessageMenu(message),
+                              );
+                            },
+                          ),
+                  ),
+                  if (storyMaps(storyMap(controller.currentContinuity.data['legacyNpcArchives'])[widget.npcId])
+                      .isNotEmpty)
+                    TextButton.icon(
+                        icon: const Icon(Icons.archive_outlined),
+                        label: const Text('查看升级前混合私聊归档'),
+                        onPressed: () => showDialog<void>(
+                            context: context,
+                            builder: (_) => AlertDialog(
+                                title: const Text('旧私聊归档 · 不作为当前世界知情依据'),
+                                content: SizedBox(
+                                    width: 600,
+                                    child: SingleChildScrollView(
+                                        child: SelectableText(storyMaps(
+                                                storyMap(controller
+                                                    .currentContinuity
+                                                    .data['legacyNpcArchives'])[widget.npcId])
+                                            .map((m) => m['content']?.toString() ?? '')
+                                            .join('\n\n'))))))),
+                  const SizedBox(height: 10),
+                  StoryComposer(
+                    key: _composerKey,
+                    worldId: controller.currentCharacter!.id,
+                    npcId: widget.npcId,
+                    isSending: controller.isNpcReplyingTo(widget.npcId),
+                    canPause: false,
+                    hasPendingMessages:
+                        controller.hasPendingNpcUserMessages(widget.npcId),
+                    enabled: npc.canSendMessages,
+                    disabledHint: '${npc.lifecycle.label}状态下，私聊与好感已冻结',
+                    // 主聊天常驻导航栈，只允许它持有全局教程目标。
+                    tutorialTargetsEnabled: false,
+                    leading: Tooltip(
+                      message: AppTheme.glitchText('NPC 互动'),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: AppTheme.activeAccent.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppTheme.activeLine),
                         ),
-                ),
-                if (storyMaps(storyMap(controller.currentContinuity.data['legacyNpcArchives'])[widget.npcId])
-                    .isNotEmpty)
-                  TextButton.icon(
-                      icon: const Icon(Icons.archive_outlined),
-                      label: const Text('查看升级前混合私聊归档'),
-                      onPressed: () => showDialog<void>(
-                          context: context,
-                          builder: (_) => AlertDialog(
-                              title: const Text('旧私聊归档 · 不作为当前世界知情依据'),
-                              content: SizedBox(
-                                  width: 600,
-                                  child: SingleChildScrollView(
-                                      child: SelectableText(storyMaps(storyMap(
-                                              controller.currentContinuity
-                                                  .data['legacyNpcArchives'])[widget.npcId])
-                                          .map((m) => m['content']?.toString() ?? '')
-                                          .join('\n\n'))))))),
-                const SizedBox(height: 10),
-                StoryComposer(
-                  key: _composerKey,
-                  worldId: controller.currentCharacter!.id,
-                  npcId: widget.npcId,
-                  isSending: controller.isNpcReplyingTo(widget.npcId),
-                  canPause: false,
-                  hasPendingMessages:
-                      controller.hasPendingNpcUserMessages(widget.npcId),
-                  enabled: npc.canSendMessages,
-                  disabledHint: '${npc.lifecycle.label}状态下，私聊与好感已冻结',
-                  // 主聊天常驻导航栈，只允许它持有全局教程目标。
-                  tutorialTargetsEnabled: false,
-                  leading: Tooltip(
-                    message: AppTheme.glitchText('NPC 互动'),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: AppTheme.activeAccent.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppTheme.activeLine),
-                      ),
-                      child: IconButton(
-                        onPressed: !npc.canSendMessages ||
-                                controller.isNpcReplyingTo(widget.npcId) ||
-                                _isOpeningNpcTool
-                            ? null
-                            : () => _showNpcToolMenu(npc, messages),
-                        icon: const Icon(Icons.add_rounded),
+                        child: IconButton(
+                          onPressed: !npc.canSendMessages ||
+                                  controller.isNpcReplyingTo(widget.npcId) ||
+                                  _isOpeningNpcTool
+                              ? null
+                              : () => _showNpcToolMenu(npc, messages),
+                          icon: const Icon(Icons.add_rounded),
+                        ),
                       ),
                     ),
-                  ),
-                  onSend: (value, quote) => context
-                      .read<AppStateController>()
-                      .queueNpcUserMessage(widget.npcId, value, quote: quote),
-                  onLaunch: () async {
-                    final messenger = ScaffoldMessenger.of(context);
-                    final error = await context
+                    onSend: (value, quote) => context
                         .read<AppStateController>()
-                        .requestNpcReply(widget.npcId);
-                    if (!mounted || error == null) {
-                      return;
-                    }
-                    messenger.showSnackBar(SnackBar(content: Text(error)));
-                  },
-                ),
-              ],
+                        .queueNpcUserMessage(widget.npcId, value, quote: quote),
+                    onLaunch: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final error = await context
+                          .read<AppStateController>()
+                          .requestNpcReply(widget.npcId);
+                      if (!mounted || error == null) {
+                        return;
+                      }
+                      messenger.showSnackBar(SnackBar(content: Text(error)));
+                    },
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
+          )
+        ]),
       ),
     );
   }
@@ -604,6 +628,7 @@ class _NpcChatThreadScreenState extends State<NpcChatThreadScreen> {
     List<NpcChatMessage> messages,
   ) {
     showModalBottomSheet<void>(
+      isScrollControlled: true,
       context: context,
       backgroundColor: AppTheme.panel,
       shape: const RoundedRectangleBorder(
@@ -613,9 +638,23 @@ class _NpcChatThreadScreenState extends State<NpcChatThreadScreen> {
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+            child: ListView(
+              shrinkWrap: true,
               children: <Widget>[
+                ListTile(
+                    leading: const Icon(Icons.perm_media_outlined),
+                    title: const Text('照片与语音'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      editMedia(this.context, npc);
+                    }),
+                ListTile(
+                    leading: const Icon(Icons.portrait_outlined),
+                    title: const Text('人物馆与聊天壁纸'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      openPerson(this.context, npc);
+                    }),
                 ListTile(
                   leading: const Icon(Icons.card_giftcard_rounded),
                   title: Text(AppTheme.glitchText('礼物')),

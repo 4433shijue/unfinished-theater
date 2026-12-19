@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'edition/library.dart';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -26,6 +27,7 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
+  bool _onShelf = true;
   TutorialGuideSequence? _activeTutorial;
   bool _releaseNoticeVisible = false;
   Timer? _cthulhuTimer;
@@ -80,6 +82,14 @@ class _HomeShellState extends State<HomeShell> {
       );
     }
 
+    if (_onShelf) {
+      return TheaterLibrary(
+          onSearch: _openGlobalSearch,
+          open: (tab) {
+            controller.setCurrentTabIndex(tab);
+            setState(() => _onShelf = false);
+          });
+    }
     _scheduleTutorialIfNeeded(controller);
     _scheduleReleaseNoticeIfNeeded(controller);
     _syncCthulhuWatcher(themeId, controller);
@@ -90,10 +100,10 @@ class _HomeShellState extends State<HomeShell> {
       UserProfilesScreen(),
       SettingsScreen(),
     ];
-    final labels = <String>['对话', '角色', 'NPC', '用户', '设置']
+    final labels = <String>['对话', '角色', 'NPC', '用户', '设置', '书架']
         .map(AppTheme.glitchText)
         .toList(growable: false);
-    final mobileNavIndexes = const <int>[0, 1, 2, 4];
+    final mobileNavIndexes = const <int>[5, 0, 1, 2, 4];
     final subtitles = <String>[
       '故事控制台',
       '角色档案',
@@ -107,6 +117,7 @@ class _HomeShellState extends State<HomeShell> {
       Icons.badge_outlined,
       Icons.person_outline_rounded,
       Icons.tune_rounded,
+      Icons.auto_stories_outlined,
     ];
 
     return LayoutBuilder(
@@ -213,12 +224,14 @@ class _HomeShellState extends State<HomeShell> {
                             Expanded(
                               child: Column(
                                 children: [
-                                  _ShellHeader(
-                                    title: labels[selectedIndex],
-                                    subtitle: subtitles[selectedIndex],
-                                    onSearch: _openGlobalSearch,
-                                  ),
-                                  SizedBox(height: 18 * uiScale),
+                                  if (selectedIndex != 0)
+                                    _ShellHeader(
+                                      title: labels[selectedIndex],
+                                      subtitle: subtitles[selectedIndex],
+                                      onSearch: _openGlobalSearch,
+                                    ),
+                                  if (selectedIndex != 0)
+                                    SizedBox(height: 18 * uiScale),
                                   Expanded(child: content),
                                 ],
                               ),
@@ -245,10 +258,13 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Future<void> _openGlobalSearch() async {
-    await showDialog<void>(
+    final selected = await showDialog<bool>(
       context: context,
       builder: (_) => const _GlobalSearchDialog(),
     );
+    if (mounted && selected == true && _onShelf) {
+      setState(() => _onShelf = false);
+    }
   }
 
   void _scheduleTutorialIfNeeded(AppStateController controller) {
@@ -317,6 +333,10 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _selectTab(AppStateController controller, int index) {
+    if (index == 5) {
+      setState(() => _onShelf = true);
+      return;
+    }
     final target = switch (index) {
       0 => TutorialTargetId.navChat,
       1 => TutorialTargetId.navCharacters,
@@ -1457,7 +1477,7 @@ class _NeonSidebar extends StatelessWidget {
             const _BrandBlock(),
             SizedBox(height: 20 * uiScale),
             Expanded(
-              child: Column(
+              child: ListView(
                 children: List.generate(
                   labels.length,
                   (index) => Padding(
@@ -2139,7 +2159,7 @@ class _GlobalSearchDialogState extends State<_GlobalSearchDialog> {
     if (!mounted) {
       return;
     }
-    Navigator.of(context).pop();
+    Navigator.of(context).pop(true);
   }
 }
 
@@ -2312,45 +2332,20 @@ class _BrandBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final uiScale = AppTheme.uiScaleOf(context);
+    final size = 72 * AppTheme.uiScaleOf(context);
     return Padding(
-      padding: EdgeInsets.only(bottom: 4 * uiScale),
-      child: Container(
-        width: 90 * uiScale,
-        height: 90 * uiScale,
-        decoration: BoxDecoration(
-          gradient: AppTheme.brandGradient,
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: AppTheme.neonGlow(alpha: 0.12),
-          border: Border.all(
-            color: AppTheme.isLightPaletteMode
-                ? AppTheme.activePrimary.withValues(alpha: 0.32)
-                : Colors.white.withValues(alpha: 0.24),
-          ),
-        ),
-        alignment: Alignment.center,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              AppTheme.glitchText('未完'),
-              style: TextStyle(
-                color: AppTheme.selectedTintText,
-                fontWeight: FontWeight.w900,
-                fontSize: 24 * uiScale,
-              ),
-            ),
-            SizedBox(height: 2 * uiScale),
-            Text(
-              AppTheme.glitchText('剧场'),
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: AppTheme.selectedTintText.withValues(alpha: 0.82),
-                    fontWeight: FontWeight.w800,
-                  ),
-            ),
-          ],
-        ),
-      ),
-    );
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Column(children: [
+          ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset('assets/edition/logo.png',
+                  width: size, height: size)),
+          const SizedBox(height: 6),
+          Text(AppTheme.glitchText('未完剧场'),
+              style: Theme.of(context)
+                  .textTheme
+                  .titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w700))
+        ]));
   }
 }

@@ -1,4 +1,5 @@
 import '../models/story_composer.dart';
+import '../models/edition.dart';
 import '../services/choice_strategy.dart';
 import '../services/narrative_contract.dart';
 import '../services/story_markdown_document.dart';
@@ -232,6 +233,35 @@ class _PreparedChatRequest {
 }
 
 class AppStateController extends ChangeNotifier {
+  StoryCollection _edition = StoryCollection();
+  StoryCollection get edition => _edition;
+  Future<void> _editionTail = Future.value();
+  Future<void> updateEdition(String id, EditionMap patch) {
+    final result = _editionTail.then((_) async {
+      if (_isDataMutationInProgress) throw StateError('存档处理中，请稍后重试');
+      final next = _edition.change(id, patch);
+      await _store.saveEdition(next.data);
+      _edition = next;
+      notifyListeners();
+    });
+    _editionTail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  Future<String> exportMediaArchive() async {
+    final root = jsonDecode(await exportAllDataArchive()) as EditionMap;
+    final legacy = SaveEnvelopeCodec.unwrapArchive(root).payload;
+    final data = legacy['data'] as EditionMap;
+    data['editionFiles'] = await StoryCollection.pack(data);
+    return jsonEncode(SaveEnvelopeCodec.wrapArchive(legacyRoot: legacy));
+  }
+
+  Future<void> cleanEditionFiles(Iterable<String> candidates) async {
+    final retained =
+        StoryCollection.links(jsonDecode(await exportAllDataArchive()));
+    await StoryCollection.discard(candidates.toSet().difference(retained));
+  }
+
   AppStateController({
     required LocalStore store,
     required LlmApiClient apiClient,
@@ -1129,6 +1159,7 @@ class AppStateController extends ChangeNotifier {
         ..addAll(await _store.loadQuarantinedDataRecords());
       _installId = await _store.loadOrCreateInstallId();
       _settings = await _store.loadSettings();
+      _edition = StoryCollection(await _store.loadEdition());
       if (_settings.cacheIsolationId.trim().isEmpty &&
           (_installId?.trim().isNotEmpty ?? false)) {
         _settings = _settings.copyWith(cacheIsolationId: _installId!.trim());
@@ -5153,6 +5184,10 @@ $instruction
       await _store.saveGamificationState(_gamification);
       await _persistNpcWorldProfiles();
       await _store.saveNpcMigrations(_npcMigrations);
+      await _editionTail;
+      final retained = _edition.subset(_characters.map((c) => c.id).toSet());
+      await _store.saveEdition(retained.data);
+      _edition = retained;
       for (final removedId in removedCharacterIds) {
         await _store.deleteCharacterData(removedId);
         _invalidateComposer(removedId);
@@ -5666,7 +5701,20 @@ $instruction
   }
 
   Future<String?> queueNpcUserMessage(String npcId, String content,
-      {StoryQuote? quote}) async {
+      {StoryQuote? quote,
+      String attachment = '',
+      bool fromLibrary = false}) async {
+    if (attachment.isNotEmpty && !ChatMediaAttachment.valid(attachment)) {
+      return '无效媒体。';
+    }
+    if (fromLibrary &&
+        !_edition
+            .world(_selectedCharacterId ?? '')
+            .person(npcId)
+            .media
+            .any((m) => m['mediaId'] == attachment)) {
+      return '该素材不属于当前人物。';
+    }
     if (quote != null &&
         (quote.worldId != _selectedCharacterId ||
             quote.npcId != npcId ||
@@ -5697,7 +5745,8 @@ $instruction
     final message = NpcChatMessage(
       id: IdGenerator.message(),
       npcId: npcId,
-      role: NpcMessageRole.user,
+      attachment: attachment,
+      role: fromLibrary ? NpcMessageRole.npc : NpcMessageRole.user,
       content: trimmed,
       quote: quote,
       timestamp: DateTime.now(),
@@ -6574,8 +6623,18 @@ ${target.content}
             orElse: () => _characters.first,
           );
       _selectedCharacterId = nextSelected.id;
+      await _editionTail;
+      final restoredEdition = StoryCollection({
+        if (!replaceExisting) ..._edition.data,
+        ...StoryCollection(storyMap(data['edition']))
+            .subset(importedCharacters.map((c) => c.id).toSet())
+            .data
+      });
+      var staged = <String>[];
       try {
+        staged = await StoryCollection.stage(data);
         await _store.commitArchiveState(
+          edition: restoredEdition.data,
           settings: _settings,
           settingsPresets: _settingsPresets,
           characters: _characters,
@@ -6598,7 +6657,13 @@ ${target.content}
               replaceExisting ? previousCharacterIds : const <String>[],
           deleteNpcIds: replaceExisting ? previousNpcIds : const <String>[],
         );
+        _edition = restoredEdition;
       } catch (error) {
+        if (staged.isNotEmpty) {
+          try {
+            await StoryCollection.discard(staged);
+          } catch (_) {}
+        }
         _continuityCache
           ..clear()
           ..addAll(previousContinuity);
@@ -16929,6 +16994,7 @@ ${NpcMigrationMemoryMode.label(memoryMode)}
             .map((character) => character.toJson())
             .toList(),
         'continuity': continuity,
+        'edition': _edition.subset(selectedIds).data,
         'histories': histories,
         'memories': memories,
         'gameStates': gameStates,

@@ -44,6 +44,8 @@ class _NpcMessageBubble extends StatelessWidget {
     required this.message,
     required this.npcName,
     required this.frameId,
+    required this.showAuthor,
+    required this.showTime,
     this.customStyle,
     this.selected = false,
     this.selecting = false,
@@ -56,6 +58,8 @@ class _NpcMessageBubble extends StatelessWidget {
   final NpcChatMessage message;
   final String npcName;
   final String frameId;
+  final bool showAuthor;
+  final bool showTime;
   final BubbleStyleSpec? customStyle;
   final bool selected;
   final bool selecting;
@@ -118,15 +122,17 @@ class _NpcMessageBubble extends StatelessWidget {
                         : CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      Text(
-                        isUser ? AppTheme.glitchText('你') : npcName,
-                        style:
-                            Theme.of(context).textTheme.labelMedium?.copyWith(
-                                  color: customStyle?.accentColor ??
-                                      AppTheme.activeSoft,
-                                ),
-                      ),
-                      const SizedBox(height: 4),
+                      if (showAuthor) ...[
+                        Text(
+                          isUser ? AppTheme.glitchText('你') : npcName,
+                          style:
+                              Theme.of(context).textTheme.labelMedium?.copyWith(
+                                    color: customStyle?.accentColor ??
+                                        AppTheme.activeSoft,
+                                  ),
+                        ),
+                        const SizedBox(height: 4),
+                      ],
                       if (message.quote != null)
                         TextButton.icon(
                             icon: const Icon(Icons.format_quote, size: 16),
@@ -134,6 +140,8 @@ class _NpcMessageBubble extends StatelessWidget {
                                 showQuoteSource(context, message.quote!),
                             label: Text(message.quote!.text,
                                 maxLines: 2, overflow: TextOverflow.ellipsis)),
+                      if (message.attachment.isNotEmpty)
+                        MediaAttachmentView(message.attachment),
                       if (!isUser)
                         _NpcStoryContent(
                           content: message.content,
@@ -186,14 +194,16 @@ class _NpcMessageBubble extends StatelessWidget {
                           textColor: textColor,
                         ),
                       ],
-                      const SizedBox(height: 6),
-                      Text(
-                        time,
-                        style:
-                            Theme.of(context).textTheme.labelMedium?.copyWith(
-                                  color: AppTheme.textWeak,
-                                ),
-                      ),
+                      if (showTime) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          time,
+                          style:
+                              Theme.of(context).textTheme.labelMedium?.copyWith(
+                                    color: AppTheme.textWeak,
+                                  ),
+                        ),
+                      ],
                       if (selecting && selected)
                         Padding(
                           padding: const EdgeInsets.only(top: 6),

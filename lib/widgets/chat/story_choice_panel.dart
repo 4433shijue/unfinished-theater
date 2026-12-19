@@ -43,17 +43,11 @@ class _StoryChoicePanelState extends State<StoryChoicePanel> {
             : themedDark
                 ? AppTheme.activePalette.panelEnd.withValues(alpha: 0.78)
                 : AppTheme.activePrimary.withValues(alpha: 0.075),
-        borderRadius: BorderRadius.circular(
-          AppTheme.isTerminalMode
-              ? 6
-              : AppTheme.isEldritchMode
-                  ? 10
-                  : 20,
-        ),
+        borderRadius: BorderRadius.circular(6),
         border: Border.all(
           color: AppTheme.activeLine.withValues(
             alpha: lightPalette
-                ? 0.9
+                ? 0.18
                 : themedDark
                     ? 0.72
                     : 1,
@@ -221,7 +215,7 @@ class _ChoiceButton extends StatelessWidget {
               color: selected
                   ? AppTheme.activePrimary.withValues(alpha: 0.56)
                   : AppTheme.activeLine
-                      .withValues(alpha: lightPalette ? 0.85 : 0.72),
+                      .withValues(alpha: lightPalette ? 0.20 : 0.54),
             ),
             boxShadow: selected ? AppTheme.neonGlow(alpha: 0.05) : null,
           ),

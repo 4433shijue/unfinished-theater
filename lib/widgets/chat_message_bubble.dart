@@ -18,6 +18,8 @@ import '../models/chat_message.dart';
 import '../models/npc_profile.dart';
 import '../services/file_download_service.dart';
 import '../services/message_content_parser.dart';
+import '../models/edition.dart';
+import '../screens/edition/library.dart';
 import '../theme/app_theme.dart';
 import 'character_avatar.dart';
 import 'gameplay_turn_feedback.dart';
@@ -31,6 +33,9 @@ class ChatMessageBubble extends StatefulWidget {
       BubbleAppearance.assistantBackgrounds(frameId, custom);
 
   const ChatMessageBubble({
+    this.reading,
+    this.chapter,
+    this.editionTheme = 'sakura',
     super.key,
     required this.message,
     required this.assistantName,
@@ -71,6 +76,9 @@ class ChatMessageBubble extends StatefulWidget {
   });
 
   final ChatMessage message;
+  final ReadingPreferences? reading;
+  final EditionMap? chapter;
+  final String editionTheme;
   final String assistantName;
   final bool isStreaming;
   final bool streamingTextEnabled;
@@ -147,10 +155,21 @@ class _ChatMessageBubbleState extends State<ChatMessageBubble> {
   @override
   Widget build(BuildContext context) {
     final isUser = widget.message.role == ChatRole.user;
-    if (isUser) {
-      return _buildUserBubble(context);
-    }
-    return _buildAssistantFlow(context);
+    final content =
+        isUser ? _buildUserBubble(context) : _buildAssistantFlow(context);
+    if (widget.reading?.novel != true) return content;
+    return Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 790),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (widget.chapter != null)
+                    ChapterPlate(
+                        chapter: widget.chapter!, theme: widget.editionTheme),
+                  content
+                ])));
   }
 
   Widget _buildUserBubble(BuildContext context) {
@@ -282,14 +301,17 @@ class _ChatMessageBubbleState extends State<ChatMessageBubble> {
                           ),
                         ],
                         const SizedBox(height: 12),
-                        _FooterRow(
-                          timestamp: _footerTimestamp,
-                          tokenEstimate: widget.message.tokenEstimate,
-                          timestampColor: userTimestampColor,
-                          showSelection: _showSelection,
-                          selectionValue: _selectionValue,
-                          onToggleSelection: _selectionHandler,
-                        ),
+                        if (widget.reading?.novel != true ||
+                            showActions ||
+                            _showSelection)
+                          _FooterRow(
+                            timestamp: _footerTimestamp,
+                            tokenEstimate: widget.message.tokenEstimate,
+                            timestampColor: userTimestampColor,
+                            showSelection: _showSelection,
+                            selectionValue: _selectionValue,
+                            onToggleSelection: _selectionHandler,
+                          ),
                       ],
                     ),
                   ),
@@ -330,6 +352,11 @@ class _ChatMessageBubbleState extends State<ChatMessageBubble> {
   }
 
   Widget _assistantTextBubble({required Widget child}) {
+    if (widget.reading?.novel == true) {
+      return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          child: child);
+    }
     return AssistantTextBubble(
       frameId: widget.equippedFrameId,
       stickerId: widget.equippedStickerId,
@@ -459,14 +486,17 @@ class _ChatMessageBubbleState extends State<ChatMessageBubble> {
                     ),
                   ],
                   const SizedBox(height: 10),
-                  _FooterRow(
-                    timestamp: _footerTimestamp,
-                    tokenEstimate: widget.message.tokenEstimate,
-                    timestampColor: AppTheme.textWeak,
-                    showSelection: _showSelection,
-                    selectionValue: _selectionValue,
-                    onToggleSelection: _selectionHandler,
-                  ),
+                  if (widget.reading?.novel != true ||
+                      showActions ||
+                      _showSelection)
+                    _FooterRow(
+                      timestamp: _footerTimestamp,
+                      tokenEstimate: widget.message.tokenEstimate,
+                      timestampColor: AppTheme.textWeak,
+                      showSelection: _showSelection,
+                      selectionValue: _selectionValue,
+                      onToggleSelection: _selectionHandler,
+                    ),
                 ],
               ),
             ),
@@ -556,13 +586,23 @@ class _ChatMessageBubbleState extends State<ChatMessageBubble> {
                 : () => widget.onRewrite!(_storySelectedText),
             child: StoryMarkdown(
               data: block.content,
+              spacing:
+                  widget.reading?.novel == true ? widget.reading!.spacing : 12,
               isStreaming: widget.isStreaming,
-              backgrounds: BubbleAppearance.assistantBackgrounds(
-                  widget.equippedFrameId, widget.customBubbleStyle),
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: effectiveTextColor,
-                    height: 1.62,
-                  ),
+              backgrounds: widget.reading?.novel == true
+                  ? [AppTheme.panel]
+                  : BubbleAppearance.assistantBackgrounds(
+                      widget.equippedFrameId, widget.customBubbleStyle),
+              style: widget.reading?.novel == true
+                  ? TextStyle(
+                      fontFamily: widget.reading!.font,
+                      fontSize: widget.reading!.size,
+                      height: widget.reading!.height,
+                      color: AppTheme.textMain)
+                  : Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        color: effectiveTextColor,
+                        height: 1.62,
+                      ),
             ),
           ),
         );

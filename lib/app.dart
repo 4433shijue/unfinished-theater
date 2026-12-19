@@ -26,6 +26,8 @@ class AiRoleplayApp extends StatelessWidget {
     final isInitializing = context.select<AppStateController, bool>(
       (controller) => controller.isInitializing,
     );
+    final motion = context
+        .select<AppStateController, bool>((c) => c.edition.reading.motion);
     final hasInitializationError = context.select<AppStateController, bool>(
       (controller) => controller.hasInitializationError,
     );
@@ -65,6 +67,9 @@ class AiRoleplayApp extends StatelessWidget {
           themeId: themeId,
           child: MediaQuery(
             data: mediaQuery.copyWith(
+              disableAnimations: mediaQuery.disableAnimations ||
+                  !motion ||
+                  mobilePowerSaveMode,
               textScaler: AppTextScaler(
                 systemScaler: mediaQuery.textScaler,
                 uiScale: uiScale,

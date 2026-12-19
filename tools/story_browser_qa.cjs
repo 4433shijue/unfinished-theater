@@ -9,6 +9,7 @@ const mock = JSON.parse(fs.readFileSync(`${output}/mock-responses.json`, 'utf8')
 seed.tutorial_seen = true;
 seed['release_notice_seen_v2.14.0'] = true;
 seed['release_notice_seen_v3.0.0'] = true;
+seed['release_notice_seen_v4.0.0'] = true;
 
 async function run(browser, width) {
   const context = await browser.newContext({ viewport: { width, height: 950 }, reducedMotion: 'reduce', hasTouch: width < 600 });
@@ -47,6 +48,7 @@ async function run(browser, width) {
     await page.locator('flt-glass-pane').waitFor({ state: 'attached', timeout: 120000 });
     await page.locator('flt-semantics-placeholder').evaluate(el => el.click());
     await button('打开未完剧场').click();
+    await button('继续阅读').click();
     await button('接戏卡').click();
     await button('最近事件 灯亮了。').waitFor();
     await capture('resume');
@@ -131,6 +133,7 @@ async function runLongHistory(browser, width) {
     await page.locator('flt-glass-pane').waitFor({ state: 'attached', timeout: 120000 });
     await page.locator('flt-semantics-placeholder').evaluate(el => el.click());
     await page.getByRole('button', { name: '打开未完剧场', exact: true }).click();
+    await page.getByRole('button', { name: '继续阅读', exact: true }).click();
     await page.getByRole('button', { name: '回到顶部', exact: true }).waitFor();
   }
   try {

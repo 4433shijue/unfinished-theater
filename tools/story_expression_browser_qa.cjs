@@ -31,6 +31,7 @@ async function open(
     old = false,
     prepareSeed,
     accessibility = true,
+    shelfOnly = false,
   } = {},
 ) {
   const seed = {
@@ -38,6 +39,7 @@ async function open(
     tutorial_seen: true,
     "release_notice_seen_v2.16.0": true,
     "release_notice_seen_v3.0.0": true,
+    "release_notice_seen_v4.0.0": true,
   };
   const settings = JSON.parse(seed.app_settings);
   settings.themeId = theme;
@@ -162,6 +164,12 @@ async function open(
     await button("打开未完剧场").waitFor({ timeout: 120000 });
     await button("打开未完剧场").click();
     await button("打开未完剧场").waitFor({ state: "hidden", timeout: 30000 });
+    if (!old && await button("继续阅读").count()) {
+      await page.waitForTimeout(650);
+      await page.screenshot({path:out+"/"+theme+"-"+width+"-shelf.png"});
+      if (shelfOnly) return { page, context, button, capture, errors, requests };
+      await button("继续阅读").click();
+    }
   } else {
     // Exercise native embedded HTML with the ordinary pointer surface. Flutter's
     // opt-in test semantics overlay otherwise intercepts iframe pointer events.
@@ -200,7 +208,7 @@ async function smoke(browser, config) {
   };
   const longPress = async locator => {
     const r = await locator.boundingBox(); assert.ok(r);
-    await page.mouse.move(r.x+Math.min(35,r.width/2),r.y+25);
+    await page.mouse.move(r.x+r.width/2,r.y+25);
     await page.mouse.down(); await page.waitForTimeout(800); await page.mouse.up();
   };
   try {

@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-const int currentSaveSchemaVersion = 5;
-const String currentSaveAppVersion = '3.0.0+3003';
+const int currentSaveSchemaVersion = 6;
+const String currentSaveAppVersion = '4.0.0+4000';
 
 class SaveEnvelope {
   const SaveEnvelope({
