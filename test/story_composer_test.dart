@@ -67,6 +67,94 @@ Future<void> openChoiceWorld(AppStateController c) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('reading writes, reads and clear respect invocation order', () async {
+    final store = LocalStore();
+    await fixtures.fixture(ComposerClient(), store: store);
+    final pending = [
+      store.saveStoryReading('world', 'composer/main', {'text': '正文'}),
+      store.saveStoryReading('world', 'privateNote', {'text': '备注'}),
+    ];
+    final snapshot = store.loadStoryReading('world');
+    final clear = store.clearStoryReading('world');
+    await Future.wait(pending);
+    expect(
+        (await snapshot).keys, containsAll(['composer/main', 'privateNote']));
+    await clear;
+    expect(await store.loadStoryReading('world'), isEmpty);
+  });
+
+  testWidgets('import refreshes a mounted composer and retires old edits',
+      (tester) async {
+    final c = await fixtures.fixture(ComposerClient());
+    const original = '  段首\n第二行\n';
+    await c.saveComposerDraft('world', const ComposerDraft(text: original));
+    final archive = await c.exportAllDataArchive();
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: c,
+        child: MaterialApp(
+            home: Scaffold(
+                body: StoryComposer(
+          worldId: 'world',
+          isSending: false,
+          canPause: false,
+          hasPendingMessages: false,
+          tutorialTargetsEnabled: false,
+          onSend: (_, __) async => null,
+          onLaunch: () async {},
+        )))));
+    await tester.pumpAndSettle();
+    final field = find.byType(TextField);
+    expect(tester.widget<TextField>(field).controller!.text, original);
+    await tester.enterText(field, '旧版正在编辑的草稿');
+    expect(await c.importDataArchive(archive, replaceExisting: true), isNull);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.widget<TextField>(field).controller!.text, original);
+    expect((await c.loadComposerDraft('world')).text, original);
+    await tester.enterText(field, '放到后台前最后一行');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(
+        (await LocalStore().loadStoryReading('world'))['composer/main']['text'],
+        '放到后台前最后一行');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await c.clearCurrentCharacterHistory();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    expect((await c.loadComposerDraft('world')).text, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+      'cursor moves do not edit drafts and late sends cannot clear new edits',
+      (tester) async {
+    final sent = Completer<void>();
+    final edits = <String>[];
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: ChatInputBar(
+      isSending: false,
+      canPause: false,
+      hasPendingMessages: false,
+      tutorialTargetsEnabled: false,
+      onDraftChanged: edits.add,
+      onSend: (_) => sent.future,
+      onLaunch: () async {},
+    ))));
+    final field = find.byType(TextField);
+    await tester.enterText(field, '继续');
+    await tester.pump();
+    final controller = tester.widget<TextField>(field).controller!;
+    controller.selection = const TextSelection.collapsed(offset: 0);
+    expect(edits, ['继续']);
+    await tester.tap(find.text('发送'));
+    await tester.pump();
+    await tester.enterText(field, '等等');
+    await tester.enterText(field, '继续');
+    sent.complete();
+    await tester.pumpAndSettle();
+    expect(controller.text, '继续');
+  });
   test('quote fingerprints use the portable FNV reference', () {
     expect(StoryQuote.digest('hello'), '5:4f9f2cab');
     expect(StoryQuote.digest(''), '0:811c9dc5');

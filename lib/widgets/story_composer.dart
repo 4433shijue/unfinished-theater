@@ -49,8 +49,10 @@ class StoryComposer extends StatefulWidget {
   State<StoryComposer> createState() => StoryComposerState();
 }
 
-class StoryComposerState extends State<StoryComposer> {
+class StoryComposerState extends State<StoryComposer>
+    with WidgetsBindingObserver {
   late AppStateController _app;
+  late int _workspaceVersion;
   String _text = '';
   StoryQuote? _quote;
   String? _original;
@@ -62,18 +64,56 @@ class StoryComposerState extends State<StoryComposer> {
   void initState() {
     super.initState();
     _app = context.read<AppStateController>();
+    _app.addListener(_checkWorkspace);
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+  }
+
+  void _checkWorkspace() {
+    if (_workspaceVersion != _app.composerVersion(widget.worldId)) {
+      setState(_reset);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _flushPending(widget);
+  }
+
+  void _flushPending(StoryComposer surface) {
+    if (_saveTimer?.isActive != true) return;
+    _saveTimer?.cancel();
+    if (_workspaceVersion != _app.composerVersion(surface.worldId)) return;
+    unawaited(_save(surface.worldId, surface.npcId,
+        ComposerDraft(text: _text, quote: _quote)));
+  }
+
+  void _reset() {
+    _saveTimer?.cancel();
+    _text = '';
+    _quote = null;
+    _original = null;
+    _error = null;
+    _loaded = false;
+    _helping = false;
+    _editRevision++;
+    _version++;
     _load();
   }
 
   Future<void> _load() async {
+    _workspaceVersion = _app.composerVersion(widget.worldId);
     final session = ++_session;
+    final revision = _editRevision;
     try {
       final draft =
           await _app.loadComposerDraft(widget.worldId, npcId: widget.npcId);
       if (!mounted || session != _session) return;
       setState(() {
-        _text = draft.text;
-        _quote = draft.quote;
+        if (revision == _editRevision) {
+          _text = draft.text;
+          _quote = draft.quote;
+        }
         _version++;
         _loaded = true;
       });
@@ -92,18 +132,8 @@ class StoryComposerState extends State<StoryComposer> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.worldId != widget.worldId ||
         oldWidget.npcId != widget.npcId) {
-      _saveTimer?.cancel();
-      unawaited(_save(oldWidget.worldId, oldWidget.npcId,
-          ComposerDraft(text: _text, quote: _quote)));
-      _text = '';
-      _quote = null;
-      _original = null;
-      _error = null;
-      _loaded = false;
-      _helping = false;
-      _editRevision++;
-      _version++;
-      _load();
+      _flushPending(oldWidget);
+      _reset();
     } else if (oldWidget.draftVersion != widget.draftVersion &&
         widget.draftText != null) {
       _replace(widget.draftText!);
@@ -112,25 +142,24 @@ class StoryComposerState extends State<StoryComposer> {
 
   @override
   void dispose() {
-    _saveTimer?.cancel();
-    if (_loaded) {
-      unawaited(_save(widget.worldId, widget.npcId,
-          ComposerDraft(text: _text, quote: _quote)));
-    }
+    WidgetsBinding.instance.removeObserver(this);
+    _app.removeListener(_checkWorkspace);
+    _flushPending(widget);
     super.dispose();
   }
 
   Future<void> _save(String world, String? npc, ComposerDraft draft) async {
+    final session = _session, revision = _editRevision;
     try {
       await _app.saveComposerDraft(world, draft, npcId: npc);
       if (mounted &&
-          widget.worldId == world &&
-          widget.npcId == npc &&
-          _text == draft.text) {
+          session == _session &&
+          revision == _editRevision &&
+          _error != null) {
         setState(() => _error = null);
       }
     } catch (e) {
-      if (mounted && widget.worldId == world && widget.npcId == npc) {
+      if (mounted && session == _session && revision == _editRevision) {
         setState(() => _error = '草稿尚未保存，可重试。$e');
       }
     }
@@ -205,7 +234,7 @@ class StoryComposerState extends State<StoryComposer> {
                   });
                 })),
       ChatInputBar(
-        key: ValueKey('${widget.worldId}/${widget.npcId}'),
+        key: ValueKey((widget.worldId, widget.npcId, _workspaceVersion)),
         sendLabel: widget.sendLabel,
         launchLabel: widget.launchLabel,
         draftText: _text,
@@ -257,13 +286,15 @@ class StoryComposerState extends State<StoryComposer> {
                   ]),
         ]),
         onSend: (value) async {
-          final session = _session;
+          final session = _session, revision = _editRevision;
           if (_quote != null && !_app.quoteIsCurrent(_quote!)) {
             throw StateError('引用原文已变化，请重新选择或取消。');
           }
           final error = await widget.onSend(value, _quote);
           if (error != null) throw StateError(error);
-          if (!mounted || session != _session) return;
+          if (!mounted || session != _session || revision != _editRevision) {
+            return;
+          }
           setState(() {
             _quote = null;
             _original = null;

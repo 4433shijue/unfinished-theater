@@ -38,6 +38,10 @@ class LlmApiException implements Exception {
   String toString() => message;
 }
 
+class _IncompleteStreamException extends LlmApiException {
+  const _IncompleteStreamException(super.message);
+}
+
 class LlmRequestCancelledException extends LlmApiException {
   const LlmRequestCancelledException() : super('请求已取消。');
 }
@@ -342,91 +346,14 @@ class LlmApiClient {
     };
     _addProviderRequestFields(payload, settings: settings, uri: uri);
 
-    final http.Request request = (cancellationToken == null
-        ? http.Request('POST', uri)
-        : http.AbortableRequest(
-            'POST',
-            uri,
-            abortTrigger: cancellationToken.whenCancelled,
-          ))
-      ..headers.addAll(_buildHeaders(settings))
-      ..body = jsonEncode(payload);
-
-    late http.StreamedResponse response;
-    try {
-      response = await _client.send(request).timeout(
-            _effectiveTimeout(settings),
-          );
-    } on http.RequestAbortedException {
-      throw const LlmRequestCancelledException();
-    } catch (error) {
-      throw LlmApiException('请求失败：$error');
-    }
-
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      final errorBody = await response.stream.bytesToString();
-      dynamic decoded;
-      try {
-        decoded = jsonDecode(errorBody);
-      } catch (_) {
-        decoded = null;
-      }
-
-      throw LlmApiException(
-        _extractErrorMessage(decoded) ??
-            '接口返回错误：${response.statusCode} ${response.reasonPhrase ?? ''}'
-                .trim(),
-      );
-    }
-
-    final lineStream =
-        response.stream.transform(utf8.decoder).transform(const LineSplitter());
-
-    try {
-      await for (final rawLine in lineStream.timeout(
-        _effectiveTimeout(settings),
-      )) {
-        cancellationToken?.throwIfCancelled();
-        final payloadText = _ssePayload(rawLine);
-        if (payloadText == null) {
-          continue;
-        }
-        if (payloadText.isEmpty) {
-          continue;
-        }
-
-        if (payloadText == '[DONE]') {
-          break;
-        }
-
-        dynamic decoded;
-        try {
-          decoded = jsonDecode(payloadText);
-        } catch (_) {
-          continue;
-        }
-
-        final usage = _extractPromptCacheUsage(decoded);
-        if (usage != null) {
-          _logPromptCacheUsage(
-            usage,
-            startedAt: requestStartedAt,
-            model: settings.effectiveModelName.trim(),
-            requestType: 'chat_stream',
-          );
-          yield ChatStreamEvent.usage(usage);
-        }
-
-        final delta = _extractDeltaContent(decoded);
-        if (delta.isNotEmpty) {
-          yield ChatStreamEvent.delta(delta);
-        }
-      }
-    } on http.RequestAbortedException {
-      throw const LlmRequestCancelledException();
-    } on TimeoutException {
-      throw const LlmApiException('流式响应超时，请检查接口速度或适当调大请求超时。');
-    }
+    yield* _streamCompletion(
+      settings: settings,
+      uri: uri,
+      payload: payload,
+      requestStartedAt: requestStartedAt,
+      requestType: 'chat_stream',
+      cancellationToken: cancellationToken,
+    );
   }
 
   Future<String> summarizeConversation({
@@ -501,15 +428,21 @@ class LlmApiClient {
     void Function(String partial)? onChunk,
   }) async {
     final buffer = StringBuffer();
-    await for (final chunk in streamUtilityTask(
-      settings: settings,
-      systemPrompt: simulatorPromptGeneratorSystemPrompt,
-      userPrompt: buildSimulatorPromptGeneratorUserPrompt(request),
-      temperature: 0.7,
-      topP: 0.9,
-    )) {
-      buffer.write(chunk);
-      onChunk?.call(buffer.toString());
+    try {
+      await for (final chunk in streamUtilityTask(
+        settings: settings,
+        systemPrompt: simulatorPromptGeneratorSystemPrompt,
+        userPrompt: buildSimulatorPromptGeneratorUserPrompt(request),
+        temperature: 0.7,
+        topP: 0.9,
+      )) {
+        buffer.write(chunk);
+        onChunk?.call(buffer.toString());
+      }
+    } on _IncompleteStreamException {
+      // Unlike free-form prose, a simulator has a verifiable schema and
+      // a single existing continuation path for incomplete fields.
+      if (buffer.isEmpty) rethrow;
     }
 
     var combined = buffer.toString();
@@ -528,7 +461,10 @@ class LlmApiClient {
         )) {
           continuation.write(chunk);
         }
-      } catch (_) {
+      } on _IncompleteStreamException {
+        // Validate the combined fields below even for a markerless EOF.
+      } on LlmApiException {
+        continuation.clear();
         // 保留原文供旧标签兼容检查；不把失败的半份内容当成成功。
       }
       final continued = continuation.toString().trim();
@@ -1275,114 +1211,102 @@ $originalReply
       settings: settings,
       uri: uri,
     );
-    if (cancellationToken != null) {
-      return _sendAbortablePost(
-        uri: uri,
-        settings: settings,
-        payload: providerPayload,
-        cancellationToken: cancellationToken,
-      );
-    }
-    return _sendRequest(
-      settings: settings,
-      request: () => _client.post(
-        uri,
-        headers: _buildHeaders(settings),
-        body: jsonEncode(providerPayload),
-      ),
-    );
-  }
-
-  Future<dynamic> _sendAbortablePost({
-    required Uri uri,
-    required AppSettings settings,
-    required Map<String, dynamic> payload,
-    required LlmCancellationToken cancellationToken,
-  }) async {
-    cancellationToken.throwIfCancelled();
-    final request = http.AbortableRequest(
-      'POST',
-      uri,
-      abortTrigger: cancellationToken.whenCancelled,
-    )
-      ..headers.addAll(_buildHeaders(settings))
-      ..body = jsonEncode(payload);
-
-    late http.Response response;
-    try {
-      final streamed = await _client.send(request).timeout(
-            _effectiveTimeout(settings),
-          );
-      response = await http.Response.fromStream(streamed).timeout(
-        _effectiveTimeout(settings),
-      );
-      cancellationToken.throwIfCancelled();
-    } on http.RequestAbortedException {
-      throw const LlmRequestCancelledException();
-    } on LlmRequestCancelledException {
-      rethrow;
-    } catch (error) {
-      throw LlmApiException('请求失败：$error');
-    }
-
-    dynamic decoded;
-    try {
-      decoded = jsonDecode(response.body);
-    } catch (_) {
-      decoded = null;
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw LlmApiException(
-        _extractErrorMessage(decoded) ??
-            '接口返回错误：${response.statusCode} ${response.reasonPhrase ?? ''}'
-                .trim(),
-      );
-    }
-    return decoded;
+    return _sendJson(uri, settings, providerPayload, cancellationToken);
   }
 
   Future<dynamic> _getJson({
     required Uri uri,
     required AppSettings settings,
-  }) {
-    return _sendRequest(
-      settings: settings,
-      request: () => _client.get(
-        uri,
-        headers: _buildHeaders(settings),
-      ),
+  }) =>
+      _sendJson(uri, settings, null, null);
+
+  Future<dynamic> _sendJson(
+    Uri uri,
+    AppSettings settings,
+    Map<String, dynamic>? body,
+    LlmCancellationToken? cancellationToken,
+  ) async {
+    final abort = LlmCancellationToken();
+    final response = await _openResponse(
+      uri,
+      settings,
+      body,
+      abort,
+      cancellationToken,
     );
+    try {
+      final bytes =
+          await response.stream.toBytes().timeout(_effectiveTimeout(settings));
+      cancellationToken?.throwIfCancelled();
+      final decoded = jsonDecode(utf8.decode(bytes));
+      _checkProviderError(decoded);
+      return decoded;
+    } on TimeoutException {
+      abort.cancel();
+      throw const LlmApiException('接口响应超时，请检查网络或调大请求超时。');
+    } on http.RequestAbortedException {
+      throw const LlmRequestCancelledException();
+    } on FormatException {
+      throw const LlmApiException('接口没有返回有效的 JSON，请检查接口地址与服务状态。');
+    } on http.ClientException catch (error) {
+      throw LlmApiException('读取响应失败：${error.message}');
+    }
   }
 
-  Future<dynamic> _sendRequest({
-    required AppSettings settings,
-    required Future<http.Response> Function() request,
-  }) async {
-    late http.Response response;
+  Future<http.StreamedResponse> _openResponse(
+    Uri uri,
+    AppSettings settings,
+    Map<String, dynamic>? body,
+    LlmCancellationToken abort,
+    LlmCancellationToken? cancellationToken,
+  ) async {
+    cancellationToken?.throwIfCancelled();
+    final timeout = _effectiveTimeout(settings);
+    final request = http.AbortableRequest(
+      body == null ? 'GET' : 'POST',
+      uri,
+      abortTrigger: cancellationToken == null
+          ? abort.whenCancelled
+          : Future.any([abort.whenCancelled, cancellationToken.whenCancelled]),
+    )..headers.addAll(_buildHeaders(settings));
+    if (body != null) request.body = jsonEncode(body);
+
     try {
-      response = await request().timeout(
-        _effectiveTimeout(settings),
-      );
+      final response = await _client.send(request).timeout(timeout);
+      cancellationToken?.throwIfCancelled();
+      final status = response.statusCode;
+      if (status >= 200 && status < 300) return response;
+
+      // An error page can hang or be much larger than an API diagnostic.
+      final bytes = <int>[];
+      const limit = 16384;
+      await for (final chunk in response.stream.timeout(timeout)) {
+        bytes.addAll(chunk.take(limit - bytes.length));
+        if (bytes.length == limit) break;
+      }
+      cancellationToken?.throwIfCancelled();
+      String? detail;
+      try {
+        detail = _extractErrorMessage(jsonDecode(utf8.decode(bytes)));
+      } on FormatException {
+        // Gateways sometimes return HTML instead of a JSON error.
+      }
+      final fallback = switch (status) {
+        401 || 403 => 'API 认证失败，请检查 API Key 是否有效。',
+        429 => '请求过于频繁，请稍后再试。',
+        _ => '接口返回错误：$status ${response.reasonPhrase ?? ''}'.trim(),
+      };
+      throw LlmApiException(detail?.isNotEmpty == true ? detail! : fallback);
+    } on LlmApiException {
+      rethrow;
+    } on http.RequestAbortedException {
+      throw const LlmRequestCancelledException();
+    } on TimeoutException {
+      abort.cancel();
+      throw const LlmApiException('连接接口超时，请检查网络或调大请求超时。');
     } catch (error) {
       throw LlmApiException('请求失败：$error');
     }
-
-    dynamic decoded;
-    try {
-      decoded = jsonDecode(response.body);
-    } catch (_) {
-      decoded = null;
-    }
-
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw LlmApiException(
-        _extractErrorMessage(decoded) ??
-            '接口返回错误：${response.statusCode} ${response.reasonPhrase ?? ''}'
-                .trim(),
-      );
-    }
-
-    return decoded;
   }
 
   Stream<String> streamContent({
@@ -1417,79 +1341,93 @@ $originalReply
     };
     _addProviderRequestFields(payload, settings: settings, uri: uri);
 
-    final headers = _buildHeaders(settings);
-    final request = http.Request('POST', uri);
-    request.headers.addAll(headers);
-    request.body = jsonEncode(payload);
-
-    late http.StreamedResponse streamedResponse;
-    try {
-      streamedResponse = await _client.send(request).timeout(
-            _effectiveTimeout(settings),
-          );
-    } on TimeoutException {
-      throw const LlmApiException('连接接口超时，请检查网络或调大请求超时。');
-    } catch (error) {
-      throw LlmApiException('请求失败：$error');
-    }
-    _checkStatus(streamedResponse);
-
-    try {
-      await for (final chunk in streamedResponse.stream
-          .transform(utf8.decoder)
-          .transform(const LineSplitter())
-          .timeout(_effectiveTimeout(settings))) {
-        final data = _ssePayload(chunk);
-        if (data == null || data.isEmpty) {
-          continue;
-        }
-        if (data == '[DONE]') {
-          break;
-        }
-        try {
-          final decoded = jsonDecode(data);
-          final usage = _extractPromptCacheUsage(decoded);
-          if (usage != null) {
-            _logPromptCacheUsage(
-              usage,
-              startedAt: requestStartedAt,
-              model: settings.effectiveModelName.trim(),
-              requestType: 'content_stream',
-            );
-          }
-          final choices = decoded['choices'];
-          if (choices is List && choices.isNotEmpty) {
-            final delta = choices[0]['delta'];
-            if (delta is Map) {
-              final content = delta['content'];
-              if (content is String && content.isNotEmpty) {
-                yield content;
-              }
-            }
-          }
-        } catch (_) {
-          // Skip malformed chunks.
-        }
-      }
-    } on TimeoutException {
-      throw const LlmApiException('流式响应超时，请检查接口速度或适当调大请求超时。');
+    await for (final event in _streamCompletion(
+      settings: settings,
+      uri: uri,
+      payload: payload,
+      requestStartedAt: requestStartedAt,
+      requestType: 'content_stream',
+    )) {
+      if (event.delta.isNotEmpty) yield event.delta;
     }
   }
 
-  void _checkStatus(http.StreamedResponse response) {
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      return;
+  Stream<ChatStreamEvent> _streamCompletion({
+    required AppSettings settings,
+    required Uri uri,
+    required Map<String, dynamic> payload,
+    required DateTime requestStartedAt,
+    required String requestType,
+    LlmCancellationToken? cancellationToken,
+  }) async* {
+    final abort = LlmCancellationToken();
+    final response = await _openResponse(
+      uri,
+      settings,
+      payload,
+      abort,
+      cancellationToken,
+    );
+    final lines =
+        response.stream.transform(utf8.decoder).transform(const LineSplitter());
+    var finished = false;
+    try {
+      await for (final line in lines.timeout(_effectiveTimeout(settings))) {
+        cancellationToken?.throwIfCancelled();
+        final data = _ssePayload(line);
+        if (data == null || data.isEmpty) continue;
+        if (data == '[DONE]') return;
+        final decoded = jsonDecode(data);
+        if (decoded is! Map) throw const FormatException();
+        _checkProviderError(decoded);
+        final choices = decoded['choices'];
+        if (choices is List && choices.isNotEmpty && choices.first is Map) {
+          final reason = choices.first['finish_reason'];
+          if (reason == 'stop') finished = true;
+          if (reason == 'length' || reason == 'max_tokens') {
+            throw const _IncompleteStreamException(
+                '回复达到输出上限，内容不完整。请缩短本轮要求后重试。');
+          }
+          if (reason == 'content_filter' || reason == 'error') {
+            throw const LlmApiException('模型服务中止了本次回复，内容不完整。');
+          }
+        }
+        final usage = _extractPromptCacheUsage(decoded);
+        if (usage != null) {
+          _logPromptCacheUsage(
+            usage,
+            startedAt: requestStartedAt,
+            model: settings.effectiveModelName.trim(),
+            requestType: requestType,
+          );
+          yield ChatStreamEvent.usage(usage);
+        }
+        final delta = _extractDeltaContent(decoded);
+        if (delta.isNotEmpty) yield ChatStreamEvent.delta(delta);
+      }
+      cancellationToken?.throwIfCancelled();
+      if (!finished) {
+        throw const _IncompleteStreamException('流式回复意外中断，未收到结束标记。请检查网络后重试。');
+      }
+    } on http.RequestAbortedException {
+      throw const LlmRequestCancelledException();
+    } on TimeoutException {
+      abort.cancel();
+      throw const LlmApiException('流式响应超时，请检查接口速度或适当调大请求超时。');
+    } on FormatException {
+      throw const LlmApiException('流式回复数据损坏，内容不完整，请重试。');
+    } on http.ClientException catch (error) {
+      throw LlmApiException('流式回复意外中断：${error.message}');
     }
+  }
 
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      throw const LlmApiException('API 认证失败，请检查 API Key 是否有效。');
-    }
-
-    if (response.statusCode == 429) {
-      throw const LlmApiException('请求过于频繁，请稍后再试。');
-    }
-
-    throw LlmApiException('API 请求失败（${response.statusCode}）。');
+  void _checkProviderError(dynamic decoded) {
+    if (decoded is! Map || decoded['error'] == null) return;
+    final error = decoded['error'];
+    final message =
+        error is String ? error.trim() : _extractErrorMessage(decoded);
+    throw LlmApiException(
+        message?.isNotEmpty == true ? message! : '模型服务返回错误，请稍后重试。');
   }
 
   Map<String, String> _buildHeaders(AppSettings settings) {

@@ -589,25 +589,34 @@ extension StoryContinuityController on AppStateController {
       String surface, String messageId, double fraction,
       {bool leaving = false, String? worldId}) async {
     final id = worldId ?? currentContinuity.characterId;
+    if (_findCharacter(id) == null) return;
+    final version = composerVersion(id);
     final current = await _ensureContinuity(id);
-    final ids = surface == 'main'
-        ? (await _ensureHistory(id)).messages.map((m) => m.id).toList()
-        : NpcWorldState.fromJson(
-                storyMap(current.npcWorlds[surface.replaceFirst('npc/', '')]))
-            .messages
-            .map((m) => m.id)
-            .toList();
-    final index = ids.indexOf(messageId);
+    final npcId = surface.replaceFirst('npc/', '');
+    final Iterable<String> ids;
+    if (surface == 'main') {
+      ids = (await _ensureHistory(id)).messages.map((m) => m.id);
+    } else {
+      final live = id == _selectedCharacterId ? _npcMessagesCache[npcId] : null;
+      ids = (live ??
+              NpcWorldState.fromJson(storyMap(current.npcWorlds[npcId]))
+                  .messages)
+          .map((m) => m.id);
+    }
+    if (version != composerVersion(id)) return;
+    final index = ids.takeWhile((value) => value != messageId).length;
+    if (index == ids.length) return;
     final record = <String, dynamic>{
       'messageId': messageId,
       'fraction': fraction.clamp(0.0, 1.0),
       'index': index,
-      if (index > 0) 'previousId': ids[index - 1],
-      if (index >= 0 && index + 1 < ids.length) 'nextId': ids[index + 1],
+      if (index > 0) 'previousId': ids.elementAt(index - 1),
+      if (index + 1 < ids.length) 'nextId': ids.elementAt(index + 1),
       'updatedAt': DateTime.now().toIso8601String(),
       if (leaving) 'leftAt': DateTime.now().toIso8601String()
     };
     await _store.saveStoryReading(id, surface, record);
+    if (version != composerVersion(id)) return;
     final latest = await _ensureContinuity(id);
     latest.data['reading'] = {...latest.reading, surface: record};
   }

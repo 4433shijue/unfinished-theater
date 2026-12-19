@@ -64,13 +64,16 @@ class ChatQuickAction {
 
 class _ChatInputBarState extends State<ChatInputBar> {
   bool _submitting = false;
+  late String _lastText;
+  int _revision = 0;
   late final TextEditingController _controller;
   late final FocusNode _focusNode;
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.draftText ?? '')
+    _lastText = widget.draftText ?? '';
+    _controller = TextEditingController(text: _lastText)
       ..addListener(_handleTextChanged);
     _focusNode = FocusNode();
   }
@@ -80,7 +83,9 @@ class _ChatInputBarState extends State<ChatInputBar> {
     super.didUpdateWidget(oldWidget);
     if (widget.draftVersion != oldWidget.draftVersion &&
         widget.draftText != null) {
-      final nextText = widget.draftText!.trim();
+      final nextText = widget.draftText!;
+      _lastText = nextText;
+      _revision++;
       _controller.value = TextEditingValue(
         text: nextText,
         selection: TextSelection.collapsed(offset: nextText.length),
@@ -358,11 +363,11 @@ class _ChatInputBarState extends State<ChatInputBar> {
       TutorialTargetRegistry.report(TutorialTargetId.chatSend);
     }
     if (_submitting) return;
-    final original = _controller.text;
+    final revision = _revision;
     setState(() => _submitting = true);
     try {
       await widget.onSend(text);
-      if (mounted && _controller.text == original) _controller.clear();
+      if (mounted && _revision == revision) _controller.clear();
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -384,10 +389,13 @@ class _ChatInputBarState extends State<ChatInputBar> {
   }
 
   void _handleTextChanged() {
-    widget.onDraftChanged?.call(_controller.text);
-    if (mounted) {
-      setState(() {});
-    }
+    final text = _controller.text;
+    if (_lastText == text) return;
+    final wasEmpty = _lastText.trim().isEmpty;
+    _lastText = text;
+    _revision++;
+    widget.onDraftChanged?.call(text);
+    if (mounted && wasEmpty != text.trim().isEmpty) setState(() {});
   }
 }
 

@@ -15,7 +15,6 @@ class NpcChatThreadScreen extends StatefulWidget {
 class _NpcChatThreadScreenState extends State<NpcChatThreadScreen> {
   final _composerKey = GlobalKey<StoryComposerState>();
   late final ScrollController _scrollController;
-  int _lastMessageCount = 0;
   bool _selecting = false;
   final Set<String> _selectedMessageIds = <String>{};
   bool _isOpeningNpcTool = false;
@@ -288,7 +287,6 @@ class _NpcChatThreadScreenState extends State<NpcChatThreadScreen> {
     }
 
     final messages = controller.npcMessagesFor(widget.npcId);
-    _scrollToBottomIfNeeded(messages.length);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -370,7 +368,7 @@ class _NpcChatThreadScreenState extends State<NpcChatThreadScreen> {
                       : StoryAnchoredList(
                           key: ValueKey(
                               '${controller.currentCharacter?.id}/${widget.npcId}'),
-                          ids: messages.map((m) => m.id).toList(),
+                          ids: messages.map((m) => m.id),
                           savedPosition: storyMap(controller.currentContinuity
                               .reading['npc/${widget.npcId}']),
                           onPosition: (id, fraction, leaving) {
@@ -750,12 +748,6 @@ class _NpcChatThreadScreenState extends State<NpcChatThreadScreen> {
     messenger.showSnackBar(
       SnackBar(content: Text(error ?? '礼物已买下并送给 TA。')),
     );
-  }
-
-  void _scrollToBottomIfNeeded(int count) {
-    if (_lastMessageCount != count) {
-      _lastMessageCount = count;
-    }
   }
 
   void _showImpressionSheet(NpcProfile npc) {

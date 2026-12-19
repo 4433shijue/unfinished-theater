@@ -13,6 +13,16 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('malformed reading records are retained before a new edit', () async {
+    SharedPreferences.setMockInitialValues({'story_reading_world': '["bad"]'});
+    final store = LocalStore();
+    await store.saveStoryReading('world', 'privateNote', {'text': '新的便签'});
+    final recovered = (await store.loadQuarantinedDataRecords()).single;
+    expect(recovered.storageKey, 'story_reading_world');
+    expect(recovered.rawValue, '["bad"]');
+    expect(
+        (await store.loadStoryReading('world'))['privateNote']['text'], '新的便签');
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('corrupt character data is quarantined before safe defaults are used',

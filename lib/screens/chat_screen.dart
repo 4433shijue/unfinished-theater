@@ -154,7 +154,6 @@ class _ChatScreenState extends State<ChatScreen> {
   late final ScrollController _scrollController;
   bool _settlementShowing = false;
   final _shownSettlementKeys = <String>{};
-  int _lastMessageCount = 0;
   bool _isImmersiveMode = false;
   bool _isExportMode = false;
   final Set<String> _selectedExportIds = <String>{};
@@ -206,8 +205,11 @@ class _ChatScreenState extends State<ChatScreen> {
       );
     }
 
+    final messageIds = history.messages.map((message) => message.id);
     final visibleMessageIds =
-        history.messages.map((message) => message.id).toSet();
+        _selectedExportIds.isEmpty && _selectedMessageIds.isEmpty
+            ? const <String>{}
+            : messageIds.toSet();
     final selectedExportIds =
         _selectedExportIds.where(visibleMessageIds.contains).toSet();
     final selectedMessageIds =
@@ -215,10 +217,6 @@ class _ChatScreenState extends State<ChatScreen> {
     final rootCharacter = controller.currentRootCharacter ?? character;
     final storyBranches = controller.storyBranchesFor(rootCharacter.id);
 
-    _scrollToBottomIfNeeded(
-      currentCount: history.messages.length,
-      isSending: controller.isSending,
-    );
     _scheduleNpcLetterNotice(controller);
     if ((controller.settings.fullTurnSettlement ||
             controller.unreadTurnSettlement?.complete == false) &&
@@ -328,6 +326,32 @@ class _ChatScreenState extends State<ChatScreen> {
                       gameState: gameState,
                     ),
                   )
+                else if (denseVerticalLayout)
+                  _ReadingControls(
+                    character: character,
+                    characters: controller.characters,
+                    memoryCount: memory.summaries.length,
+                    onSelect: controller.selectCharacter,
+                    onDetails: () => _showCompactDetailsSheet(
+                      controller: controller,
+                      character: character,
+                      memory: memory,
+                    ),
+                    onManage: () => controller.setCurrentTabIndex(1),
+                    onMemory: () => showMemoryManagerDialog(context),
+                    onExport: () => setState(() {
+                      _isBatchSelectionMode = false;
+                      _selectedMessageIds.clear();
+                      _selectedExportIds.clear();
+                      _isExportMode = true;
+                    }),
+                    onShare: history.messages.isEmpty
+                        ? null
+                        : () => _shareStoryCard(
+                            character: character, messages: history.messages),
+                    onClear:
+                        history.messages.isEmpty ? null : _confirmClearHistory,
+                  )
                 else
                   _DesktopChatOverviewCard(
                     character: character,
@@ -373,7 +397,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   height:
                       (compactLayout ? (ultraCompact ? 8 : 10) : 16) * uiScale,
                 ),
-                if (!compactLayout || _isExportMode)
+                if ((!compactLayout && !denseVerticalLayout) || _isExportMode)
                   _ChatToolbar(
                     exportMode: _isExportMode,
                     selectedCount: selectedExportIds.length,
@@ -461,9 +485,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                             (ModalRoute.isCurrentOf(context) ??
                                                 true),
                                     scopeKey: character.id,
-                                    ids: history.messages
-                                        .map((m) => m.id)
-                                        .toList(),
+                                    ids: messageIds,
                                     savedPosition: storyMap(controller
                                         .currentContinuity.reading['main']),
                                     generating: controller.isSending,
@@ -787,8 +809,13 @@ class _ChatScreenState extends State<ChatScreen> {
     if (!_scrollController.hasClients) {
       return;
     }
+    final messages = context.read<AppStateController>().currentHistory.messages;
+    if (messages.length >= StoryAnchoredListState.longHistory) {
+      _jumpToStoryMessage(messages.first.id);
+      return;
+    }
     _scrollController.animateTo(
-      0,
+      _scrollController.position.minScrollExtent,
       duration: const Duration(milliseconds: 360),
       curve: Curves.easeOutCubic,
     );
@@ -796,6 +823,11 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _scrollToBottom() {
     if (!_scrollController.hasClients) {
+      return;
+    }
+    if (context.read<AppStateController>().currentHistory.messages.length >=
+        StoryAnchoredListState.longHistory) {
+      _storyListKey.currentState?.goToLatest();
       return;
     }
     _scrollController.animateTo(
@@ -2613,12 +2645,5 @@ ${choice.index}. ${choice.label}
         ),
       ),
     );
-  }
-
-  void _scrollToBottomIfNeeded(
-      {required int currentCount, required bool isSending}) {
-    if (_lastMessageCount != currentCount) {
-      _lastMessageCount = currentCount;
-    }
   }
 }

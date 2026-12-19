@@ -1,11 +1,19 @@
 part of 'app_state_controller.dart';
 
 extension StoryComposerController on AppStateController {
+  int composerVersion(String worldId) => _composerVersions[worldId] ?? 0;
+
+  void _invalidateComposer(String worldId) {
+    _composerVersions[worldId] = composerVersion(worldId) + 1;
+    _unsavedPrivateNotes.remove(worldId);
+    _unsavedComposerDrafts.removeWhere((key, _) => key.$1 == worldId);
+  }
+
   String _composerSurface(String? npcId) => 'composer/${npcId ?? 'main'}';
 
   void rememberComposerDraft(String worldId, ComposerDraft draft,
       {String? npcId}) {
-    _unsavedComposerDrafts['$worldId/${npcId ?? 'main'}'] = draft;
+    _unsavedComposerDrafts[(worldId, npcId)] = draft;
   }
 
   void rememberPrivateNote(String worldId, String text) {
@@ -14,20 +22,19 @@ extension StoryComposerController on AppStateController {
 
   Future<ComposerDraft> loadComposerDraft(String worldId,
           {String? npcId}) async =>
-      _unsavedComposerDrafts['$worldId/${npcId ?? 'main'}'] ??
+      _unsavedComposerDrafts[(worldId, npcId)] ??
       ComposerDraft.fromJson(storyMap(
           (await _store.loadStoryReading(worldId))[_composerSurface(npcId)]));
 
   Future<void> saveComposerDraft(String worldId, ComposerDraft draft,
       {String? npcId}) async {
     if (_findCharacter(worldId) == null) return;
-    final key = '$worldId/${npcId ?? 'main'}';
+    final key = (worldId, npcId);
     rememberComposerDraft(worldId, draft, npcId: npcId);
     await _store.saveStoryReading(
         worldId, _composerSurface(npcId), draft.toJson());
-    if (identical(_unsavedComposerDrafts[key], draft)) {
-      _unsavedComposerDrafts.remove(key);
-    }
+    if (!identical(_unsavedComposerDrafts[key], draft)) return;
+    _unsavedComposerDrafts.remove(key);
     final state = _continuityCache[worldId];
     if (state != null) {
       state.data['reading'] = {
@@ -45,9 +52,8 @@ extension StoryComposerController on AppStateController {
     if (_findCharacter(worldId) == null) return;
     rememberPrivateNote(worldId, text);
     await _store.saveStoryReading(worldId, 'privateNote', {'text': text});
-    if (_unsavedPrivateNotes[worldId] == text) {
-      _unsavedPrivateNotes.remove(worldId);
-    }
+    if (_unsavedPrivateNotes[worldId] != text) return;
+    _unsavedPrivateNotes.remove(worldId);
     final state = _continuityCache[worldId];
     if (state != null) {
       state.data['reading'] = {
@@ -58,11 +64,12 @@ extension StoryComposerController on AppStateController {
   }
 
   Future<void> flushComposerWorkspace(String worldId) async {
-    for (final entry in _unsavedComposerDrafts.entries.toList()) {
-      if (!entry.key.startsWith('$worldId/')) continue;
-      final surface = entry.key.substring(worldId.length + 1);
-      await saveComposerDraft(worldId, entry.value,
-          npcId: surface == 'main' ? null : surface);
+    for (final key in _unsavedComposerDrafts.keys.toList()) {
+      if (key.$1 != worldId) continue;
+      final latest = _unsavedComposerDrafts[key];
+      if (latest != null) {
+        await saveComposerDraft(worldId, latest, npcId: key.$2);
+      }
     }
     if (_unsavedPrivateNotes.containsKey(worldId)) {
       await savePrivateNote(worldId, _unsavedPrivateNotes[worldId]!);

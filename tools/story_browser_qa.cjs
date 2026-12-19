@@ -8,6 +8,7 @@ const seed = JSON.parse(fs.readFileSync(`${output}/seed.json`, 'utf8'));
 const mock = JSON.parse(fs.readFileSync(`${output}/mock-responses.json`, 'utf8'));
 seed.tutorial_seen = true;
 seed['release_notice_seen_v2.14.0'] = true;
+seed['release_notice_seen_v3.0.0'] = true;
 
 async function run(browser, width) {
   const context = await browser.newContext({ viewport: { width, height: 950 }, reducedMotion: 'reduce', hasTouch: width < 600 });
@@ -130,6 +131,7 @@ async function runLongHistory(browser, width) {
     await page.locator('flt-glass-pane').waitFor({ state: 'attached', timeout: 120000 });
     await page.locator('flt-semantics-placeholder').evaluate(el => el.click());
     await page.getByRole('button', { name: '打开未完剧场', exact: true }).click();
+    await page.getByRole('button', { name: '回到顶部', exact: true }).waitFor();
   }
   try {
     await page.goto(base);
@@ -147,6 +149,10 @@ async function runLongHistory(browser, width) {
     fs.writeFileSync(`${output}/${width}-long-history-restored.aria.txt`, after);
     assert.equal(errors.length, 0, errors.join('\n'));
     return { width, messages: history.messages.length, status: 'passed', restored: 'long-0', pageErrors: errors };
+  } catch (error) {
+    await page.screenshot({ path: `${output}/${width}-long-history-failure.png` });
+    fs.writeFileSync(`${output}/${width}-long-history-failure.aria.txt`, await page.locator('body').ariaSnapshot());
+    throw error;
   } finally {
     await context.close();
   }

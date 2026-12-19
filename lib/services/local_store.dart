@@ -36,35 +36,50 @@ class LocalDataCorruptionException implements Exception {
 }
 
 class LocalStore {
-  Future<void> clearStoryReading(String id) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('story_reading_$id');
+  // Archive replacement, reading positions and editors share the same keys.
+  // A failed operation must reach its caller without blocking later writes.
+  Future<void> _workspaceTail = Future.value();
+
+  Future<T> _inWorkspaceOrder<T>(Future<T> Function() action) {
+    final result = _workspaceTail.then((_) => action());
+    _workspaceTail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
   }
 
-  Future<Map<String, dynamic>> loadStoryReading(String worldId) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('story_reading_$worldId');
-    if (raw == null) return {};
-    try {
-      return storyMap(jsonDecode(raw));
-    } catch (_) {
-      return {};
-    }
-  }
+  Future<void> clearStoryReading(String id) => _inWorkspaceOrder(() async {
+        final prefs = await SharedPreferences.getInstance();
+        if (!await prefs.remove('story_reading_$id')) {
+          throw StateError('无法清除阅读记录。');
+        }
+      });
 
-  final Map<String, Future<void>> _readingWrites = {};
+  Future<Map<String, dynamic>> loadStoryReading(String worldId) =>
+      _inWorkspaceOrder(() async =>
+          _readWorkspace(await SharedPreferences.getInstance(), worldId));
+
+  Future<Map<String, dynamic>> _readWorkspace(
+          SharedPreferences prefs, String worldId) =>
+      _loadJsonValue(
+        prefs: prefs,
+        storageKey: 'story_reading_$worldId',
+        fallback: () => <String, dynamic>{},
+        parse: (value) {
+          if (value is! Map<String, dynamic>) {
+            throw const FormatException('story reading must be an object');
+          }
+          return value;
+        },
+      );
+
   Future<void> saveStoryReading(
       String worldId, String surface, Map<String, dynamic> record) {
-    final previous = _readingWrites[worldId] ?? Future<void>.value();
-    final next = previous.catchError((Object _) {}).then((_) async {
+    return _inWorkspaceOrder(() async {
       final prefs = await SharedPreferences.getInstance();
-      final reading = await loadStoryReading(worldId);
+      final reading = await _readWorkspace(prefs, worldId);
       reading[surface] = record;
       await _setStringChecked(
           prefs, 'story_reading_$worldId', jsonEncode(reading));
     });
-    _readingWrites[worldId] = next;
-    return next;
   }
 
   Future<StoryContinuityState> loadStoryContinuity(String characterId) async {
@@ -1148,9 +1163,9 @@ class LocalStore {
   }
 
   Future<void> deleteCharacterData(String characterId) async {
+    await clearStoryReading(characterId);
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('story_continuity_$characterId');
-    await prefs.remove('story_reading_$characterId');
     await prefs.remove(_historyKey(characterId));
     await prefs.remove(_memoryKey(characterId));
     await prefs.remove(_gameStateKey(characterId));
@@ -1298,6 +1313,17 @@ class LocalStore {
     required String journalName,
     required Map<String, String?> writes,
     bool rollbackOnFailure = false,
+  }) =>
+      _inWorkspaceOrder(() => _writeStorageBatch(
+            journalName: journalName,
+            writes: writes,
+            rollbackOnFailure: rollbackOnFailure,
+          ));
+
+  Future<void> _writeStorageBatch({
+    required String journalName,
+    required Map<String, String?> writes,
+    required bool rollbackOnFailure,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     final journalKey = '$_storageBatchPrefix$journalName';

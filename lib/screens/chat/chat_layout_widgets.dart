@@ -1123,6 +1123,97 @@ class _CompactChatDetailsSheet extends StatelessWidget {
   }
 }
 
+/// Keep a useful reading area on laptop displays without hiding the tools.
+class _ReadingControls extends StatelessWidget {
+  const _ReadingControls({
+    required this.character,
+    required this.characters,
+    required this.memoryCount,
+    required this.onSelect,
+    required this.onDetails,
+    required this.onManage,
+    required this.onMemory,
+    required this.onExport,
+    required this.onShare,
+    required this.onClear,
+  });
+
+  final CharacterProfile character;
+  final List<CharacterProfile> characters;
+  final int memoryCount;
+  final ValueChanged<String> onSelect;
+  final VoidCallback onDetails, onManage, onMemory, onExport;
+  final VoidCallback? onShare, onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      final labels = constraints.maxWidth > 780 &&
+          MediaQuery.textScalerOf(context).scale(14) < 20;
+      return Row(children: [
+        CharacterAvatar(
+            name: character.name,
+            avatarDataUri: character.avatarDataUri,
+            selected: true,
+            size: 38),
+        const SizedBox(width: 12),
+        Expanded(
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              isExpanded: true,
+              value: character.isStoryBranch
+                  ? character.rootCharacterId
+                  : character.id,
+              items: [
+                for (final item in characters)
+                  DropdownMenuItem(
+                    value: item.id,
+                    child: Text(item.name,
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (value) {
+                if (value != null) onSelect(value);
+              },
+            ),
+          ),
+        ),
+        IconButton(
+            tooltip: '角色详情',
+            icon: const Icon(Icons.info_outline),
+            onPressed: onDetails),
+        IconButton(
+            tooltip: '管理角色',
+            icon: const Icon(Icons.manage_accounts_outlined),
+            onPressed: onManage),
+        if (labels)
+          TextButton.icon(
+              onPressed: onMemory,
+              icon: const Icon(Icons.menu_book_outlined),
+              label: Text('长期记忆 · $memoryCount'))
+        else
+          IconButton(
+              tooltip: '长期记忆 · $memoryCount',
+              icon: const Icon(Icons.menu_book_outlined),
+              onPressed: onMemory),
+        const SizedBox(height: 24, child: VerticalDivider(width: 24)),
+        IconButton(
+            tooltip: '剧情分享卡',
+            icon: const Icon(Icons.photo_library_outlined),
+            onPressed: onShare),
+        IconButton(
+            tooltip: '导出消息记录',
+            icon: const Icon(Icons.file_download_outlined),
+            onPressed: onExport),
+        IconButton(
+            tooltip: '清空当前记录',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: onClear),
+      ]);
+    });
+  }
+}
+
 class _DesktopChatOverviewCard extends StatelessWidget {
   const _DesktopChatOverviewCard({
     required this.character,

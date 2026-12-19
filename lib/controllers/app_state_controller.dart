@@ -317,7 +317,8 @@ class AppStateController extends ChangeNotifier {
   ToolResult? _ephemeralToolResult;
   String? _lastFanficResultId;
   bool _choicesRefreshing = false;
-  final Map<String, ComposerDraft> _unsavedComposerDrafts = {};
+  final Map<(String, String?), ComposerDraft> _unsavedComposerDrafts = {};
+  final Map<String, int> _composerVersions = {};
   final Map<String, String> _unsavedPrivateNotes = {};
   final Map<String, StoryContinuityState> _continuityCache = {};
   StoryContinuityState? _storyContextOverride;
@@ -5154,6 +5155,7 @@ $instruction
       await _store.saveNpcMigrations(_npcMigrations);
       for (final removedId in removedCharacterIds) {
         await _store.deleteCharacterData(removedId);
+        _invalidateComposer(removedId);
       }
       await _updateGamification(
         (state) => state.incrementStat('totalCharactersDeleted'),
@@ -6224,16 +6226,13 @@ ${target.content}
     });
     await _store.commitStoryWorkspace(
         state: resetContinuity,
+        reading: const {},
         history: emptyHistory,
         memory: emptyMemory,
         gameState: emptyGameState,
         mapState: emptyMapState);
     _continuityCache[character.id] = resetContinuity;
-    await _store.clearStoryReading(character.id);
-    await _store.saveDialogueHistory(emptyHistory);
-    await _store.saveCharacterMemory(emptyMemory);
-    await _store.saveGameState(emptyGameState);
-    await _store.saveMapState(emptyMapState);
+    _invalidateComposer(character.id);
     if (npcCleanup.changed) {
       await _persistNpcWorldProfiles();
       await _store.saveNpcMigrations(_npcMigrations);
@@ -6654,11 +6653,12 @@ ${target.content}
       // A successful import is now authoritative for these editor surfaces.
       // Failed imports retain the pending edits above without clearing them.
       final importedWorldIds = importedCharacters.map((c) => c.id).toSet();
-      _unsavedPrivateNotes.removeWhere(
-          (world, _) => replaceExisting || importedWorldIds.contains(world));
-      _unsavedComposerDrafts.removeWhere((key, _) =>
-          replaceExisting ||
-          importedWorldIds.any((world) => key.startsWith('$world/')));
+      if (replaceExisting) {
+        importedWorldIds.addAll(previousCharacters.map((c) => c.id));
+      }
+      for (final id in importedWorldIds) {
+        _invalidateComposer(id);
+      }
       await _loadCharacterState(_selectedCharacterId!);
       notifyListeners();
       return null;
@@ -12810,6 +12810,20 @@ ${NarrativeContract.presentation}
         promptCacheEpoch: prepared.epoch,
       );
 
+      // Only materialize the growing string and copy history for a UI frame.
+      var publishedLength = 0;
+      void publishStory(String content) {
+        if (publishedLength == content.length) return;
+        publishedLength = content.length;
+        _historyCache[character.id] = _replaceMessageContent(
+          _historyCache[character.id] ?? replayOptimisticHistory,
+          placeholderMessageId,
+          content,
+          clearTokenCount: true,
+        );
+        notifyListeners();
+      }
+
       await for (final chunk in _aiReplyPipeline.streamReply(
         settings: _settings,
         context: context,
@@ -12817,23 +12831,17 @@ ${NarrativeContract.presentation}
         cancellationToken: replyCancellation,
       )) {
         buffer.write(chunk);
-        _historyCache[character.id] = _replaceMessageContent(
-          _historyCache[character.id] ?? replayOptimisticHistory,
-          placeholderMessageId,
-          buffer.toString(),
-          clearTokenCount: true,
-        );
         if (_shouldFlushStreamingUi(buffer.length)) {
-          notifyListeners();
+          publishStory(buffer.toString());
         }
       }
-      notifyListeners();
 
       final rawProviderContent = buffer.toString();
+      publishStory(rawProviderContent);
       final normalizedStreamContent = character.largeGroupChatModeEnabled
-          ? MessageContentParser.normalizeGroupChatBlocks(buffer.toString())
+          ? MessageContentParser.normalizeGroupChatBlocks(rawProviderContent)
               .trim()
-          : MessageContentParser.normalizeChoiceBlocks(buffer.toString())
+          : MessageContentParser.normalizeChoiceBlocks(rawProviderContent)
               .trim();
       var finalContent = normalizedStreamContent;
       if (finalContent.isEmpty) {
