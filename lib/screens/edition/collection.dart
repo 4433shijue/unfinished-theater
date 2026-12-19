@@ -42,7 +42,7 @@ Future<void> showEditionPoster(BuildContext context, String title, String text,
                                             style: const TextStyle(
                                                 color: _ink,
                                                 fontSize: 16,
-                                                fontFamily: 'EditionSerif',
+                                                fontFamily: 'AbyssSerif',
                                                 height: 1.65)),
                                         const Divider(
                                             height: 36,

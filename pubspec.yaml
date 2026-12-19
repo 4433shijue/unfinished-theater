@@ -69,15 +69,6 @@ flutter:
     - assets/theme_skins/vinyl_memories/avatars/
     - assets/theme_skins/vinyl_memories/buttons/
   fonts:
-    - family: EditionSerif
-      fonts:
-        - asset: assets/fonts/SourceHanSerifCN-Regular.otf
-    - family: EditionSans
-      fonts:
-        - asset: assets/fonts/SourceHanSansSC-Regular.otf
-    - family: EditionKai
-      fonts:
-        - asset: assets/fonts/LXGWWenKai-Regular.ttf
     - family: Roboto
       fonts:
         - asset: assets/fonts/TheaterBootstrapSans.otf

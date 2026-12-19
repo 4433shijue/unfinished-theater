@@ -8,7 +8,11 @@ import '../theme/app_theme.dart';
 /// Paints the app first. Decorative font downloads never gate startup.
 class ThemeFontLoader extends StatefulWidget {
   const ThemeFontLoader(
-      {super.key, required this.themeId, required this.child});
+      {super.key,
+      required this.themeId,
+      required this.readerFamily,
+      required this.child});
+  final String readerFamily;
   final String themeId;
   final Widget child;
 
@@ -29,7 +33,10 @@ class _ThemeFontLoaderState extends State<ThemeFontLoader> {
   @override
   void didUpdateWidget(ThemeFontLoader oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.themeId != widget.themeId) _schedule();
+    if (oldWidget.themeId != widget.themeId ||
+        oldWidget.readerFamily != widget.readerFamily) {
+      _schedule();
+    }
   }
 
   void _schedule() {
@@ -44,8 +51,8 @@ class _ThemeFontLoaderState extends State<ThemeFontLoader> {
     final variant = AppTheme.describeTheme(widget.themeId).baseVariant;
     final families = <String>{
       'FlowerWenDingKai', // Opening curtain, shared by every theme.
-      if (variant.isEldritch || variant.isBasicPalette || variant.isVinyl)
-        'AbyssSerif',
+      'AbyssSerif', // Bookshelf and posters.
+      widget.readerFamily,
       if (variant.isEldritch) 'AbyssLogo',
       if (variant.isTerminal) ...['RiftSans', 'RiftCombat'],
       if (variant.isPasture) 'PastureXiaolai',

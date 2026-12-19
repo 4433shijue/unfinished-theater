@@ -595,7 +595,7 @@ class _ChatMessageBubbleState extends State<ChatMessageBubble> {
                       widget.equippedFrameId, widget.customBubbleStyle),
               style: widget.reading?.novel == true
                   ? TextStyle(
-                      fontFamily: widget.reading!.font,
+                      fontFamily: widget.reading!.family,
                       fontSize: widget.reading!.size,
                       height: widget.reading!.height,
                       color: AppTheme.textMain)

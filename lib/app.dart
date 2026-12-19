@@ -28,6 +28,8 @@ class AiRoleplayApp extends StatelessWidget {
     );
     final motion = context
         .select<AppStateController, bool>((c) => c.edition.reading.motion);
+    final readerFamily = context
+        .select<AppStateController, String>((c) => c.edition.reading.family);
     final hasInitializationError = context.select<AppStateController, bool>(
       (controller) => controller.hasInitializationError,
     );
@@ -65,6 +67,7 @@ class AiRoleplayApp extends StatelessWidget {
         );
         return ThemeFontLoader(
           themeId: themeId,
+          readerFamily: readerFamily,
           child: MediaQuery(
             data: mediaQuery.copyWith(
               disableAnimations: mediaQuery.disableAnimations ||

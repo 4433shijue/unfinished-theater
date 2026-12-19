@@ -16,6 +16,7 @@ import '../../models/gamification.dart';
 import '../../models/npc_profile.dart';
 
 import '../../services/message_content_parser.dart';
+import '../../services/theme_font_service.dart';
 import '../../theme/app_theme.dart';
 import '../npc_chats_screen.dart';
 import '../chat_screen.dart' show openEditionMailbox;
@@ -50,7 +51,7 @@ int _variant(String id) =>
     id.codeUnits.fold<int>(0, (a, b) => (a * 31 + b) % 997) % 3;
 const _ink = Color(0xff342532), _ruby = Color(0xff873249);
 const _heading = TextStyle(
-    fontFamily: 'EditionSerif', fontSize: 25, fontWeight: FontWeight.w700);
+    fontFamily: 'AbyssSerif', fontSize: 25, fontWeight: FontWeight.w700);
 void _notice(BuildContext c, Object e) {
   if (c.mounted) {
     ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text('$e')));

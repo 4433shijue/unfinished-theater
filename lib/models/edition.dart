@@ -25,6 +25,14 @@ class ReadingPreferences {
       ['EditionSerif', 'EditionSans', 'EditionKai'].contains(data['font'])
           ? data['font']
           : 'EditionSerif';
+
+  // Keep the saved IDs stable but share fonts already loaded by the theme.
+  static const families = {
+    'EditionSerif': 'AbyssSerif',
+    'EditionSans': 'RiftSans',
+    'EditionKai': 'VinylWenkai',
+  };
+  String get family => families[font]!;
 }
 
 class WorldPresentation {

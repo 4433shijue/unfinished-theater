@@ -41,7 +41,7 @@ Future<void> showReadingSettings(BuildContext context) async {
                       if (prefs.novel) ...[
                         Text('风翻过一页，故事还没有写完。',
                             style: TextStyle(
-                                fontFamily: prefs.font,
+                                fontFamily: prefs.family,
                                 fontSize: prefs.size,
                                 height: prefs.height)),
                         DropdownButton<String>(
@@ -56,9 +56,18 @@ Future<void> showReadingSettings(BuildContext context) async {
                                 DropdownMenuItem(
                                     value: f.key,
                                     child: Text(f.value,
-                                        style: TextStyle(fontFamily: f.key)))
+                                        style: TextStyle(
+                                            fontFamily: ReadingPreferences
+                                                .families[f.key])))
                             ],
-                            onChanged: (v) => set(() => data['font'] = v)),
+                            onChanged: (v) {
+                              if (v == null) return;
+                              set(() => data['font'] = v);
+                              unawaited(_guard(
+                                  c,
+                                  () => ThemeFontService.instance.ensure(
+                                      ReadingPreferences(data).family)));
+                            }),
                         slider('字号', 'size', prefs.size, 14, 26, 12),
                         slider('行高', 'height', prefs.height, 1.35, 2.4, 21),
                         slider('段距', 'spacing', prefs.spacing, 4, 30, 26)
@@ -140,7 +149,7 @@ class EditionPanel extends StatelessWidget {
                 const SizedBox(width: 8),
                 Text(panelNames[look],
                     style: TextStyle(
-                        fontFamily: look == 4 ? 'monospace' : 'EditionSerif',
+                        fontFamily: look == 4 ? 'monospace' : 'AbyssSerif',
                         fontWeight: FontWeight.bold))
               ])),
           Flexible(child: child)
