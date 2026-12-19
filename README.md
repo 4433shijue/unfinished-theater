@@ -1,6 +1,6 @@
 # 未完剧场 🎭
 
-**v3.0.0 · 下一步，由你决定。** 主线以连续的小说段落续写你的选择，保留原有布局和 14 套皮肤。[查看更新记录](CHANGELOG.md) · [下载正式版](https://github.com/4433shijue/unfinished-theater/releases/tag/v3.0.0)
+**v4.0.0 · 私人剧场** 从书架回到上次读到的地方，为喜欢的结局留一张票根。[查看更新记录](CHANGELOG.md) · [下载正式版](https://github.com/4433shijue/unfinished-theater/releases/latest)
 
 **故事还没写完，先别急着散场。**
 
